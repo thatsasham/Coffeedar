@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -70,6 +72,7 @@ fun PlaceScreen(
     val todos by viewModel.lugares.collectAsStateWithLifecycle()
     val lugar = remember(todos, placeId) { todos.firstOrNull { it.place.id == placeId } }
     var confirmarExclusao by remember { mutableStateOf(false) }
+    var escolhendoCapa by remember { mutableStateOf(false) }
 
     if (lugar == null) {
         LaunchedEffect(Unit) { onVoltar() }
@@ -125,6 +128,21 @@ fun PlaceScreen(
         ) {
             item {
                 Column {
+                    val capa = lugar.capa
+                    if (capa != null) {
+                        AsyncImage(
+                            model = viewModel.store.photoFile(capa),
+                            contentDescription = "Capa de ${place.name}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+
                     Text(
                         text = buildString {
                             append(place.category)
@@ -137,9 +155,18 @@ fun PlaceScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
+                    if (place.description.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(place.description, style = MaterialTheme.typography.bodyMedium)
+                    }
+
                     if (place.address.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
-                        Text(place.address, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = place.address,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
 
                     val nota = lugar.notaMedia
@@ -195,9 +222,22 @@ fun PlaceScreen(
                         }
                     }
 
+                    if (lugar.todasAsFotos.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { escolhendoCapa = true }) {
+                            Icon(
+                                Icons.Filled.Image,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Escolher a capa")
+                        }
+                    }
+
                     if (lugar.visitCount > 0) {
                         Spacer(Modifier.height(20.dp))
-                        Text("Visitas", style = MaterialTheme.typography.titleMedium)
+                        Text("Logs", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                     } else {
                         Spacer(Modifier.height(16.dp))
@@ -215,6 +255,54 @@ fun PlaceScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
+
+    if (escolhendoCapa) {
+        AlertDialog(
+            onDismissRequest = { escolhendoCapa = false },
+            title = { Text("Capa do lugar") },
+            text = {
+                Column {
+                    Text(
+                        "Toque na foto que representa esse lugar.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        lugar.todasAsFotos.distinct().forEach { foto ->
+                            AsyncImage(
+                                model = viewModel.store.photoFile(foto),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(if (place.cover == foto) 104.dp else 92.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable {
+                                        viewModel.salvarLugar(place.copy(cover = foto))
+                                        escolhendoCapa = false
+                                    },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.salvarLugar(place.copy(cover = ""))
+                    escolhendoCapa = false
+                }) { Text("Usar a mais recente") }
+            },
+            dismissButton = {
+                TextButton(onClick = { escolhendoCapa = false }) { Text("Cancelar") }
+            },
+        )
     }
 
     if (confirmarExclusao) {

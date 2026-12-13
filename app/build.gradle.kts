@@ -12,16 +12,38 @@ android {
         applicationId = "com.coffeedar.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
+    }
+
+    // Chave propria, guardada como segredo no GitHub (COFFEEDAR_KEYSTORE).
+    // Com ela, toda versao nova instala por cima da anterior sem apagar nada.
+    // Sem ela, cai na chave de debug — que muda a cada build, e ai o Android
+    // recusa instalar por cima.
+    val arquivoDaChave = file("keystore.jks")
+    val temChavePropria = arquivoDaChave.exists() &&
+        !System.getenv("COFFEEDAR_KEYSTORE_PASSWORD").isNullOrBlank()
+
+    signingConfigs {
+        if (temChavePropria) {
+            create("coffeedar") {
+                storeFile = arquivoDaChave
+                storePassword = System.getenv("COFFEEDAR_KEYSTORE_PASSWORD")
+                keyAlias = "coffeedar"
+                keyPassword = System.getenv("COFFEEDAR_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Assinado com a chave de debug para permitir instalação direta do APK.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (temChavePropria) {
+                signingConfigs.getByName("coffeedar")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

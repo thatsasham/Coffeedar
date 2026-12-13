@@ -13,9 +13,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,6 +29,8 @@ import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -39,7 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -89,22 +94,13 @@ fun VisitEditScreen(
     var rascunho by remember(original?.id, lugarFixo?.id) {
         mutableStateOf(original ?: Visit(placeId = lugarFixo?.id.orEmpty()))
     }
-    var nomeDigitado by remember(lugarFixo?.id) { mutableStateOf(lugarFixo?.name.orEmpty()) }
+    var lugarEscolhido by remember(lugarFixo?.id) { mutableStateOf(lugarFixo) }
+    var nomeNovo by remember { mutableStateOf("") }
     var categoria by remember(lugarFixo?.id) { mutableStateOf(lugarFixo?.category ?: "Cafeteria") }
     var erroNome by remember { mutableStateOf(false) }
+    var escolhendoLugar by remember { mutableStateOf(false) }
     var mostrarCalendario by remember { mutableStateOf(false) }
     var fotoPendente by remember { mutableStateOf<String?>(null) }
-
-    val sugestoes = remember(todos, nomeDigitado) {
-        if (lugarFixo != null || nomeDigitado.length < 2) {
-            emptyList()
-        } else {
-            val chave = chaveDoNome(nomeDigitado)
-            todos.map { it.place }
-                .filter { chave.isNotBlank() && chaveDoNome(it.name).contains(chave) }
-                .take(4)
-        }
-    }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
@@ -136,16 +132,18 @@ fun VisitEditScreen(
     }
 
     fun salvar() {
-        if (lugarFixo != null) {
-            viewModel.salvarVisita(rascunho.copy(placeId = lugarFixo.id)) { onVoltar() }
+        val escolhido = lugarEscolhido
+        if (escolhido != null) {
+            viewModel.salvarVisita(rascunho.copy(placeId = escolhido.id)) { onVoltar() }
             return
         }
-        if (nomeDigitado.isBlank()) {
+        if (nomeNovo.isBlank()) {
             erroNome = true
-            viewModel.mostrarMensagem("Da um nome pro lugar")
+            escolhendoLugar = true
+            viewModel.mostrarMensagem("Escolhe o lugar primeiro")
             return
         }
-        viewModel.salvarVisitaNoLugarChamado(nomeDigitado.trim(), categoria, rascunho) { onVoltar() }
+        viewModel.salvarVisitaNoLugarChamado(nomeNovo.trim(), categoria, rascunho) { onVoltar() }
     }
 
     Scaffold(
@@ -155,9 +153,9 @@ fun VisitEditScreen(
                 title = {
                     Text(
                         when {
-                            original != null -> "Editar visita"
-                            lugarFixo != null -> lugarFixo.name.ifBlank { "Nova visita" }
-                            else -> "Nova visita"
+                            original != null -> "Editar log"
+                            lugarFixo != null -> lugarFixo.name.ifBlank { "Novo log" }
+                            else -> "Novo log"
                         }
                     )
                 },
@@ -188,64 +186,49 @@ fun VisitEditScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (lugarFixo == null) {
-                OutlinedTextField(
-                    value = nomeDigitado,
-                    onValueChange = {
-                        erroNome = false
-                        nomeDigitado = it
-                    },
-                    label = { Text("Nome do lugar") },
-                    isError = erroNome,
-                    supportingText = if (erroNome) {
-                        { Text("Escreve o nome do lugar pra eu conseguir salvar") }
+                Text("Lugar", style = MaterialTheme.typography.labelLarge)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { escolhendoLugar = true },
+                    color = if (erroNome) {
+                        MaterialTheme.colorScheme.errorContainer
                     } else {
-                        null
+                        MaterialTheme.colorScheme.surfaceVariant
                     },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                        imeAction = ImeAction.Next,
-                    ),
-                )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Search, contentDescription = null)
+                        Spacer(Modifier.height(0.dp))
+                        Text(
+                            text = lugarEscolhido?.name
+                                ?: nomeNovo.ifBlank { "Escolher ou criar um lugar" },
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                }
 
-                if (sugestoes.isNotEmpty()) {
-                    Text(
-                        "Ja tem esses na sua lista:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // Lugar novo: so aqui o tipo e escolhido, porque o tipo e do lugar.
+                if (lugarEscolhido == null && nomeNovo.isNotBlank()) {
+                    Text("Tipo", style = MaterialTheme.typography.labelLarge)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        sugestoes.forEach { lugar ->
-                            SuggestionChip(
-                                onClick = {
-                                    nomeDigitado = lugar.name
-                                    categoria = lugar.category
-                                },
-                                label = { Text(lugar.name) },
+                        CATEGORIAS.forEach { opcao ->
+                            FilterChip(
+                                selected = categoria == opcao,
+                                onClick = { categoria = opcao },
+                                label = { Text(opcao) },
                             )
                         }
-                    }
-                }
-
-                Text("Tipo", style = MaterialTheme.typography.labelLarge)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CATEGORIAS.forEach { opcao ->
-                        FilterChip(
-                            selected = categoria == opcao,
-                            onClick = { categoria = opcao },
-                            label = { Text(opcao) },
-                        )
                     }
                 }
             }
@@ -388,6 +371,25 @@ fun VisitEditScreen(
         }
     }
 
+    if (escolhendoLugar) {
+        SeletorDeLugar(
+            lugares = todos.map { it.place },
+            onEscolher = { lugar ->
+                lugarEscolhido = lugar
+                nomeNovo = ""
+                erroNome = false
+                escolhendoLugar = false
+            },
+            onCriar = { nome ->
+                lugarEscolhido = null
+                nomeNovo = nome
+                erroNome = false
+                escolhendoLugar = false
+            },
+            onFechar = { escolhendoLugar = false },
+        )
+    }
+
     if (mostrarCalendario) {
         val estado = rememberDatePickerState(initialSelectedDateMillis = rascunho.visitedAt)
         DatePickerDialog(
@@ -425,5 +427,118 @@ fun BotaoFoto(
         Icon(icone, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))
         Text(texto, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Escolher o lugar do log, como no Letterboxd: busca entre os que voce ja tem e,
+ * se nao existir, a primeira linha cria um novo. E assim que nao nasce duplicata.
+ */
+@Composable
+private fun SeletorDeLugar(
+    lugares: List<Place>,
+    onEscolher: (Place) -> Unit,
+    onCriar: (String) -> Unit,
+    onFechar: () -> Unit,
+) {
+    var busca by remember { mutableStateOf("") }
+
+    val encontrados = remember(lugares, busca) {
+        val chave = chaveDoNome(busca)
+        lugares
+            .filter { chave.isBlank() || chaveDoNome(it.name).contains(chave) }
+            .sortedBy { it.name.lowercase() }
+    }
+    val jaExisteIgual = remember(encontrados, busca) {
+        encontrados.any { chaveDoNome(it.name) == chaveDoNome(busca) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onFechar,
+        title = { Text("Qual lugar?") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = busca,
+                    onValueChange = { busca = it },
+                    placeholder = { Text("Buscar ou escrever um novo") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    if (busca.isNotBlank() && !jaExisteIgual) {
+                        item {
+                            LinhaDoSeletor(
+                                titulo = "Criar \"${busca.trim()}\"",
+                                detalhe = "Um lugar novo, com pagina propria",
+                                destaque = true,
+                                onClick = { onCriar(busca.trim()) },
+                            )
+                        }
+                    }
+                    items(encontrados, key = { it.id }) { lugar ->
+                        LinhaDoSeletor(
+                            titulo = lugar.name.ifBlank { "Sem nome" },
+                            detalhe = listOfNotNull(
+                                lugar.category.takeIf { it.isNotBlank() },
+                                lugar.address.takeIf { it.isNotBlank() },
+                            ).joinToString(" · "),
+                            destaque = false,
+                            onClick = { onEscolher(lugar) },
+                        )
+                    }
+                    if (encontrados.isEmpty() && busca.isBlank()) {
+                        item {
+                            Text(
+                                "Voce ainda nao tem nenhum lugar. Escreve o nome ai em cima.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onFechar) { Text("Fechar") }
+        },
+    )
+}
+
+@Composable
+private fun LinhaDoSeletor(
+    titulo: String,
+    detalhe: String,
+    destaque: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    ) {
+        Text(
+            text = titulo,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (destaque) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        )
+        if (detalhe.isNotBlank()) {
+            Text(
+                text = detalhe,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

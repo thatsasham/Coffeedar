@@ -15,7 +15,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 enum class Aba(val label: String) {
-    VISITADOS("Já fui"),
+    DIARIO("Diário"),
+    LUGARES("Lugares"),
     QUERO_IR("Quero ir"),
 }
 
@@ -28,7 +29,7 @@ enum class VerdictFilter(val label: String) {
 
 data class UiState(
     val query: String = "",
-    val aba: Aba = Aba.VISITADOS,
+    val aba: Aba = Aba.DIARIO,
     val filter: VerdictFilter = VerdictFilter.TODOS,
     val mensagem: String? = null,
 )
@@ -84,10 +85,24 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
 
     fun visitaPorId(id: String?): Visit? = store.visits.value.firstOrNull { it.id == id }
 
+    /** O diario: cada visita sua, da mais nova pra mais velha. */
+    fun diarioVisivel(todos: List<PlaceWithVisits>, state: UiState): List<Log> =
+        todos.flatMap { lugar -> lugar.visits.map { Log(visit = it, place = lugar.place) } }
+            .filter { it.matches(state.query) }
+            .filter { log ->
+                when (state.filter) {
+                    VerdictFilter.TODOS -> true
+                    VerdictFilter.VOLTARIA -> log.visit.verdictEnum == Verdict.VOLTARIA
+                    VerdictFilter.TALVEZ -> log.visit.verdictEnum == Verdict.TALVEZ
+                    VerdictFilter.NAO_VOLTARIA -> log.visit.verdictEnum == Verdict.NAO_VOLTARIA
+                }
+            }
+            .sortedByDescending { it.visit.visitedAt }
+
     /** O que aparece na lista: filtra pela aba, pela busca e pelo veredito. */
     fun listaVisivel(todos: List<PlaceWithVisits>, state: UiState): List<PlaceWithVisits> {
         val daAba = when (state.aba) {
-            Aba.VISITADOS -> todos.filter { it.visitCount > 0 }
+            Aba.DIARIO, Aba.LUGARES -> todos.filter { it.visitCount > 0 || !it.place.wish }
             Aba.QUERO_IR -> todos.filter { it.place.wish && it.visitCount == 0 }
         }
         return daAba
@@ -101,7 +116,7 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             .sortedByDescending { lugar ->
-                if (state.aba == Aba.VISITADOS) {
+                if (state.aba != Aba.QUERO_IR) {
                     lugar.ultimaVisita?.visitedAt ?: lugar.place.createdAt
                 } else {
                     lugar.place.createdAt
@@ -213,11 +228,31 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
     /** Recebe o texto compartilhado pelo Google Maps e deixa um lugar pronto pra salvar. */
     fun receberCompartilhamento(texto: String?, assunto: String?) {
         val lugar = MapsShare.parse(texto, assunto) ?: return
-        _lugarCompartilhado.value = lugar
+        // Se eu ja tenho um lugar com esse nome, completo ele em vez de criar
+        // um segundo "Dona" so porque veio do mapa.
+        val chave = chaveDoNome(lugar.name)
+        val existente = store.places.value
+            .firstOrNull { chave.isNotBlank() && chaveDoNome(it.name) == chave }
+
+        _lugarCompartilhado.value = if (existente == null) {
+            lugar
+        } else {
+            existente.copy(
+                address = lugar.address.ifBlank { existente.address },
+                lat = lugar.lat ?: existente.lat,
+                lng = lugar.lng ?: existente.lng,
+                mapsUrl = lugar.mapsUrl.ifBlank { existente.mapsUrl },
+            )
+        }
+        _completandoLugarExistente.value = existente != null
     }
+
+    private val _completandoLugarExistente = MutableStateFlow(false)
+    val completandoLugarExistente: StateFlow<Boolean> = _completandoLugarExistente.asStateFlow()
 
     fun limparCompartilhamento() {
         _lugarCompartilhado.value = null
+        _completandoLugarExistente.value = false
     }
 
     // ----------------------------------------------- importar conversa do zap

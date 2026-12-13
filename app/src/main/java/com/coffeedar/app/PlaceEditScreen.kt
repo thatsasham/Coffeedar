@@ -71,6 +71,7 @@ fun PlaceEditScreen(
     val todos by viewModel.lugares.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val compartilhado by viewModel.lugarCompartilhado.collectAsStateWithLifecycle()
+    val completando by viewModel.completandoLugarExistente.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val original = remember(todos, placeId) { viewModel.lugarPorId(placeId)?.place }
@@ -166,7 +167,12 @@ fun PlaceEditScreen(
         ) {
             if (compartilhado != null && original == null) {
                 Text(
-                    "Peguei o que o Google Maps mandou. Confere o nome e salva.",
+                    text = if (completando) {
+                        "Esse lugar voce ja tem. Vou completar o endereco dele em vez de " +
+                            "criar outro — e so salvar."
+                    } else {
+                        "Peguei o que o Google Maps mandou. Confere o nome e salva."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -208,6 +214,16 @@ fun PlaceEditScreen(
                     )
                 }
             }
+
+            OutlinedTextField(
+                value = rascunho.description,
+                onValueChange = { rascunho = rascunho.copy(description = it) },
+                label = { Text("Sobre o lugar") },
+                placeholder = { Text("Cafeteria pequena da Savassi, torra propria...") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
 
             Text("Onde", style = MaterialTheme.typography.labelLarge)
             OutlinedTextField(

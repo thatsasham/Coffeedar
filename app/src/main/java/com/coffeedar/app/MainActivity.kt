@@ -92,6 +92,9 @@ fun CoffeedarApp(
                 onNovaVisita = { navController.navigate(Rotas.editarVisita()) },
                 onNovoDesejo = { navController.navigate(Rotas.editarLugar(id = null, wish = true)) },
                 onAbrirLugar = { lugar -> navController.navigate(Rotas.lugar(lugar.id)) },
+                onEditarLog = { visita ->
+                    navController.navigate(Rotas.editarVisita(visitId = visita.id))
+                },
                 onImportarConversa = { navController.navigate(Rotas.IMPORTAR) },
             )
         }

@@ -25,7 +25,20 @@ jobs:
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v3
 
+      - name: Restaurar a chave de assinatura (se existir)
+        env:
+          CHAVE: ${{ secrets.COFFEEDAR_KEYSTORE }}
+        run: |
+          if [ -n "$CHAVE" ]; then
+            echo "$CHAVE" | base64 -d > app/keystore.jks
+            echo "Assinando com a chave propria do Coffeedar."
+          else
+            echo "Sem COFFEEDAR_KEYSTORE: o release sai com a chave de debug."
+          fi
+
       - name: Build APK (debug e release)
+        env:
+          COFFEEDAR_KEYSTORE_PASSWORD: ${{ secrets.COFFEEDAR_KEYSTORE_PASSWORD }}
         run: ./gradlew assembleDebug assembleRelease --stacktrace
 
       - name: Publicar APK de instalacao

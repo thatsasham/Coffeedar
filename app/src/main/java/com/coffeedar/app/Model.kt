@@ -33,6 +33,10 @@ data class Place(
     val lng: Double? = null,
     /** Link do Google Maps, quando o lugar chega compartilhado de la. */
     val mapsUrl: String = "",
+    /** Texto livre sobre o lugar em si (nao sobre uma visita). */
+    val description: String = "",
+    /** Foto de capa escolhida a mao; vazio = a mais recente das visitas. */
+    val cover: String = "",
     val wish: Boolean = false,
     /** Quem indicou o lugar. */
     val recommendedBy: String = "",
@@ -82,8 +86,15 @@ data class PlaceWithVisits(
     /** O veredito que vale e o da visita mais recente — opiniao muda. */
     val vereditoAtual: Verdict? get() = ultimaVisita?.verdictEnum
 
-    val capa: String? get() = visits.sortedByDescending { it.visitedAt }
-        .firstNotNullOfOrNull { it.photos.firstOrNull() }
+    /** A capa escolhida a mao vence; senao, a foto mais recente das visitas. */
+    val capa: String?
+        get() = place.cover.takeIf { it.isNotBlank() }
+            ?: visits.sortedByDescending { it.visitedAt }
+                .firstNotNullOfOrNull { it.photos.firstOrNull() }
+
+    /** Todas as fotos, da mais nova pra mais velha — pra escolher a capa. */
+    val todasAsFotos: List<String>
+        get() = visits.sortedByDescending { it.visitedAt }.flatMap { it.photos }
 
     val totalFotos: Int get() = visits.sumOf { it.photos.size }
 
@@ -91,9 +102,23 @@ data class PlaceWithVisits(
         if (query.isBlank()) return true
         val q = query.trim().lowercase(Locale.getDefault())
         val campos = listOf(
-            place.name, place.category, place.address, place.recommendedBy, place.wishNote,
+            place.name, place.category, place.address, place.recommendedBy,
+            place.wishNote, place.description,
         ) + visits.flatMap { listOf(it.ordered, it.notes) }
         return campos.any { it.lowercase(Locale.getDefault()).contains(q) }
+    }
+}
+
+/** Uma visita junto do lugar dela: e assim que o Diario enxerga as coisas. */
+data class Log(
+    val visit: Visit,
+    val place: Place,
+) {
+    fun matches(query: String): Boolean {
+        if (query.isBlank()) return true
+        val q = query.trim().lowercase(Locale.getDefault())
+        return listOf(place.name, place.category, visit.ordered, visit.notes)
+            .any { it.lowercase(Locale.getDefault()).contains(q) }
     }
 }
 

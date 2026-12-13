@@ -17,6 +17,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 @Serializable
 data class Backup(
@@ -223,21 +226,49 @@ class CoffeedarStore(private val context: Context) {
 
     // --------------------------------------------------------------- backup
 
+    /**
+     * O backup e um .zip com o JSON e a pasta de fotos dentro.
+     * (A versao antiga exportava so o JSON, sem as fotos — e por isso que
+     * reinstalar o app custava as imagens. Agora vai tudo junto.)
+     */
     suspend fun exportBackup(): File? = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(context.filesDir, "backups").apply { if (!exists()) mkdirs() }
-            val file = File(dir, "coffeedar-backup.json")
-            file.writeText(json.encodeToString(Backup(_places.value, _visits.value)))
+            val file = File(dir, "coffeedar-backup.zip")
+            val dados = json.encodeToString(Backup(_places.value, _visits.value))
+
+            ZipOutputStream(file.outputStream().buffered()).use { zip ->
+                zip.putNextEntry(ZipEntry(NOME_DO_JSON))
+                zip.write(dados.toByteArray())
+                zip.closeEntry()
+
+                val usadas = _visits.value.flatMap { it.photos }.toSet() +
+                    _places.value.map { it.cover }.filter { it.isNotBlank() }
+                usadas.forEach { nome ->
+                    val foto = photoFile(nome)
+                    if (foto.exists()) {
+                        zip.putNextEntry(ZipEntry("fotos/$nome"))
+                        foto.inputStream().use { entrada -> entrada.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+            }
             file
         }.getOrNull()
     }
 
-    /** Aceita o backup novo (lugares + visitas) e tambem o formato antigo. */
+    /** Aceita o .zip novo (com fotos), o JSON novo e tambem o formato antigo. */
     suspend fun importBackup(uri: Uri): Int {
-        val texto = withContext(Dispatchers.IO) {
+        val bytes = withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             }.getOrNull()
+        } ?: return 0
+
+        val texto = if (pareceZip(bytes)) {
+            withContext(Dispatchers.IO) { extrairDoZip(bytes) }
+        } else {
+            runCatching { bytes.decodeToString() }.getOrNull()
         } ?: return 0
 
         val backup = runCatching { json.decodeFromString<Backup>(texto) }.getOrNull()
@@ -256,5 +287,39 @@ class CoffeedarStore(private val context: Context) {
         if (novosLugares.isEmpty() && novasVisitas.isEmpty()) return 0
         upsertAll(novosLugares, novasVisitas)
         return novosLugares.size
+    }
+
+    private fun pareceZip(bytes: ByteArray): Boolean =
+        bytes.size > 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+
+    /** Tira o JSON do zip e devolve as fotos pra pasta do app, no caminho. */
+    private fun extrairDoZip(bytes: ByteArray): String? {
+        var dados: String? = null
+        runCatching {
+            ZipInputStream(bytes.inputStream().buffered()).use { zip ->
+                var entrada = zip.nextEntry
+                while (entrada != null) {
+                    val nome = entrada.name
+                    when {
+                        entrada.isDirectory -> Unit
+                        nome.endsWith(NOME_DO_JSON) -> dados = zip.readBytes().decodeToString()
+                        nome.substringBeforeLast('/', "").endsWith("fotos") -> {
+                            val simples = nome.substringAfterLast('/')
+                            val destino = photoFile(simples)
+                            if (simples.isNotBlank() && !destino.exists()) {
+                                destino.outputStream().use { saida -> zip.copyTo(saida) }
+                            }
+                        }
+                    }
+                    zip.closeEntry()
+                    entrada = zip.nextEntry
+                }
+            }
+        }
+        return dados
+    }
+
+    private companion object {
+        const val NOME_DO_JSON = "coffeedar.json"
     }
 }

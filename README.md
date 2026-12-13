@@ -6,14 +6,19 @@ Cada lugar que você visita (cafeteria, padaria, restaurante...) é **um lugar s
 app**, mesmo que você vá dez vezes: cada ida vira uma **visita** com foto, o que você
 pediu naquele dia, o que achou, nota e — o mais importante — **se você voltaria**.
 
-Tem também a aba **Quero ir**, para os lugares que te indicaram e você ainda não foi.
+A estrutura é a do Letterboxd: o **lugar** é o filme, cada ida é um **log**. Três abas —
+**Diário** (seus logs em ordem), **Lugares** (a página de cada café, com as infos dele e
+todos os seus logs) e **Quero ir** (os que te indicaram e você ainda não foi).
 
 Tudo fica **offline, no seu celular**. Nenhum dado é enviado para lugar nenhum.
 
 ## O que dá pra fazer
 
-- 🧾 **Um lugar, várias visitas** — o histórico do café fica junto: nota média, última
-  ida, o que você pediu em cada uma
+- 📔 **Diário** — todos os seus logs em ordem cronológica, como um feed
+- 🧾 **Página do lugar** — capa escolhida por você, descrição, endereço, mapa, nota média
+  e o histórico completo das suas idas
+- 🔎 **Ao logar, você escolhe o lugar** numa busca (ou cria um novo ali mesmo) — por isso
+  não nascem dois "Dona" 
 - 🔖 **Quero ir** — lista dos lugares indicados; quando você registra a primeira visita,
   ele sai da lista sozinho
 - 📸 **Fotos** — tirar na hora pela câmera ou escolher da galeria (várias por lugar)
@@ -31,7 +36,8 @@ Tudo fica **offline, no seu celular**. Nenhum dado é enviado para lugar nenhum.
 - 📤 **Compartilhar** — manda o resumo + foto direto no WhatsApp
 - 📥 **Importar a conversa do WhatsApp** — exporte o grupo com mídia e o app lê o `.zip`
   direto no celular, separa cada post (foto + o que você escreveu) e já cria as visitas
-- 💾 **Backup** — exporta tudo num arquivo JSON e importa de volta quando trocar de celular
+- 💾 **Backup** — exporta tudo num `.zip` **com as fotos dentro** e importa de volta quando
+  trocar de celular (também lê os backups antigos, em JSON)
 
 ## Como trazer o histórico do grupo do WhatsApp
 
@@ -105,8 +111,8 @@ Precisa do Android Studio (ou do Android SDK + JDK 17):
 | `MapsShare.kt` | Entende o texto que o Google Maps compartilha |
 | `ImportScreen.kt` | Tela de revisão antes de importar |
 | `ListScreen.kt` | Abas "Já fui" / "Quero ir", busca, filtros e resumo |
-| `PlaceScreen.kt` | O lugar e todas as suas visitas |
-| `VisitEditScreen.kt` | Formulário de uma visita |
+| `PlaceScreen.kt` | A página do lugar: infos, capa e todos os logs |
+| `VisitEditScreen.kt` | Formulário de um log, com o seletor de lugar |
 | `PlaceEditScreen.kt` | Cadastro do lugar (e do "Quero ir") |
 | `LocationUtils.kt` | GPS, endereço e abrir no mapa |
 | `Theme.kt` | Cores e tipografia |

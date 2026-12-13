@@ -71,6 +71,7 @@ fun ListScreen(
     onNovaVisita: () -> Unit,
     onNovoDesejo: () -> Unit,
     onAbrirLugar: (Place) -> Unit,
+    onEditarLog: (Visit) -> Unit,
     onImportarConversa: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -80,6 +81,7 @@ fun ListScreen(
     var menuAberto by remember { mutableStateOf(false) }
 
     val lista = remember(todos, ui) { viewModel.listaVisivel(todos, ui) }
+    val diario = remember(todos, ui) { viewModel.diarioVisivel(todos, ui) }
 
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -138,7 +140,7 @@ fun ListScreen(
                                         file,
                                     )
                                     val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/json"
+                                        type = "application/zip"
                                         putExtra(Intent.EXTRA_STREAM, uri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
@@ -155,7 +157,7 @@ fun ListScreen(
                             onClick = {
                                 menuAberto = false
                                 runCatching {
-                                    backupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    backupLauncher.launch(arrayOf("application/zip", "application/json", "*/*"))
                                 }
                             },
                         )
@@ -167,11 +169,11 @@ fun ListScreen(
             )
         },
         floatingActionButton = {
-            if (ui.aba == Aba.VISITADOS) {
+            if (ui.aba != Aba.QUERO_IR) {
                 ExtendedFloatingActionButton(
                     onClick = onNovaVisita,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Nova visita") },
+                    text = { Text("Novo log") },
                 )
             } else {
                 ExtendedFloatingActionButton(
@@ -193,7 +195,8 @@ fun ListScreen(
             ) {
                 Aba.entries.forEach { aba ->
                     val quantos = when (aba) {
-                        Aba.VISITADOS -> todos.count { it.visitCount > 0 }
+                        Aba.DIARIO -> todos.sumOf { it.visitCount }
+                        Aba.LUGARES -> todos.count { it.visitCount > 0 || !it.place.wish }
                         Aba.QUERO_IR -> todos.count { it.place.wish && it.visitCount == 0 }
                     }
                     Tab(
@@ -216,7 +219,7 @@ fun ListScreen(
                 shape = RoundedCornerShape(16.dp),
             )
 
-            if (ui.aba == Aba.VISITADOS) {
+            if (ui.aba != Aba.QUERO_IR) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -235,7 +238,8 @@ fun ListScreen(
                 Resumo(todos, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
 
-            if (lista.isEmpty()) {
+            val vazio = if (ui.aba == Aba.DIARIO) diario.isEmpty() else lista.isEmpty()
+            if (vazio) {
                 EstadoVazio(
                     aba = ui.aba,
                     filtrando = ui.query.isNotBlank() || ui.filter != VerdictFilter.TODOS,
@@ -246,15 +250,26 @@ fun ListScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(lista, key = { it.place.id }) { lugar ->
-                        if (lugar.place.wish && lugar.visitCount == 0) {
-                            DesejoCard(lugar = lugar, onClick = { onAbrirLugar(lugar.place) })
-                        } else {
-                            LugarCard(
-                                lugar = lugar,
+                    if (ui.aba == Aba.DIARIO) {
+                        items(diario, key = { it.visit.id }) { log ->
+                            LogCard(
+                                log = log,
                                 store = viewModel.store,
-                                onClick = { onAbrirLugar(lugar.place) },
+                                onClick = { onEditarLog(log.visit) },
+                                onAbrirLugar = { onAbrirLugar(log.place) },
                             )
+                        }
+                    } else {
+                        items(lista, key = { it.place.id }) { lugar ->
+                            if (lugar.place.wish && lugar.visitCount == 0) {
+                                DesejoCard(lugar = lugar, onClick = { onAbrirLugar(lugar.place) })
+                            } else {
+                                LugarCard(
+                                    lugar = lugar,
+                                    store = viewModel.store,
+                                    onClick = { onAbrirLugar(lugar.place) },
+                                )
+                            }
                         }
                     }
                 }
@@ -284,6 +299,103 @@ private fun Resumo(todos: List<PlaceWithVisits>, modifier: Modifier = Modifier) 
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
     )
+}
+
+/** Uma entrada do Diario: a ida, nao o lugar. */
+@Composable
+private fun LogCard(
+    log: Log,
+    store: CoffeedarStore,
+    onClick: () -> Unit,
+    onAbrirLugar: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.dp,
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                val foto = log.visit.photos.firstOrNull()
+                if (foto != null) {
+                    AsyncImage(
+                        model = store.photoFile(foto),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(
+                        Icons.Filled.Coffee,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = log.place.name.ifBlank { "Sem nome" },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(onClick = onAbrirLugar),
+                )
+                Text(
+                    text = log.visit.visitedAt.asShortDate(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (log.visit.ordered.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Pedi: ${log.visit.ordered}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (log.visit.notes.isNotBlank()) {
+                    Text(
+                        text = log.visit.notes,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (log.visit.rating > 0) {
+                        StarRating(rating = log.visit.rating, starSize = 16)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    VerdictBadge(log.visit.verdictEnum)
+                    if (log.visit.photos.size > 1) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "${log.visit.photos.size} fotos",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -434,8 +546,10 @@ private fun DesejoCard(lugar: PlaceWithVisits, onClick: () -> Unit) {
 private fun EstadoVazio(aba: Aba, filtrando: Boolean, modifier: Modifier = Modifier) {
     val (titulo, detalhe) = when {
         filtrando -> "Nada encontrado" to "Tente outra busca ou volte pro filtro Todos."
-        aba == Aba.VISITADOS -> "Seu diario de cafe esta vazio" to
-            "Toque em Nova visita pra registrar o primeiro lugar: foto, o que voce pediu e o que achou."
+        aba == Aba.DIARIO -> "Seu diario esta vazio" to
+            "Toque em Novo log pra registrar uma ida: o que voce pediu, o que achou e a foto."
+        aba == Aba.LUGARES -> "Nenhum lugar ainda" to
+            "Cada lugar ganha uma pagina com as infos dele e todos os seus logs. Comece registrando um log."
         else -> "Nenhum lugar na lista ainda" to
             "Toque em Quero ir pra anotar uma indicacao, ou compartilhe um lugar do Google Maps direto pro Coffeedar."
     }
@@ -446,7 +560,7 @@ private fun EstadoVazio(aba: Aba, filtrando: Boolean, modifier: Modifier = Modif
             modifier = Modifier.padding(32.dp),
         ) {
             Icon(
-                if (aba == Aba.VISITADOS) Icons.Filled.Coffee else Icons.Filled.BookmarkAdd,
+                if (aba == Aba.QUERO_IR) Icons.Filled.BookmarkAdd else Icons.Filled.Coffee,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
                 tint = MaterialTheme.colorScheme.outline,
