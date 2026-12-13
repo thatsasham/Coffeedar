@@ -248,12 +248,15 @@ object WhatsAppImport {
         doAutor.forEach { msg ->
             val ultimo = grupos.lastOrNull()
             val ultimaMsg = ultimo?.lastOrNull()
-            val novoPost = ultimo == null ||
-                ultimaMsg == null ||
+            val novoPost = ultimaMsg == null ||
                 msg.timestamp - ultimaMsg.timestamp > JANELA_MS ||
-                (msg.attachment != null && ultimo.any { it.attachment != null } && ultimo.any { it.text.isNotBlank() })
+                (msg.attachment != null && ultimo!!.any { it.attachment != null } && ultimo.any { it.text.isNotBlank() })
 
-            if (novoPost) grupos.add(mutableListOf(msg)) else ultimo.add(msg)
+            if (ultimo == null || novoPost) {
+                grupos.add(mutableListOf(msg))
+            } else {
+                ultimo.add(msg)
+            }
         }
 
         return grupos.mapNotNull { grupo ->
