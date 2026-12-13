@@ -68,6 +68,7 @@ fun ListScreen(
     viewModel: VisitViewModel,
     onAdicionar: () -> Unit,
     onAbrir: (Visit) -> Unit,
+    onImportarConversa: () -> Unit,
 ) {
     val context = LocalContext.current
     val todas by viewModel.visits.collectAsStateWithLifecycle()
@@ -80,6 +81,15 @@ fun ListScreen(
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) viewModel.importarBackup(uri) }
+
+    val conversaLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.abrirConversa(uri)
+            onImportarConversa()
+        }
+    }
 
     LaunchedEffect(ui.mensagem) {
         val texto = ui.mensagem
@@ -105,6 +115,17 @@ fun ListScreen(
                         Icon(Icons.Filled.MoreVert, contentDescription = "Mais opcoes")
                     }
                     DropdownMenu(expanded = menuAberto, onDismissRequest = { menuAberto = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Importar conversa do WhatsApp") },
+                            onClick = {
+                                menuAberto = false
+                                runCatching {
+                                    conversaLauncher.launch(
+                                        arrayOf("application/zip", "text/plain", "*/*")
+                                    )
+                                }
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text("Exportar backup") },
                             onClick = {

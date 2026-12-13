@@ -1,6 +1,7 @@
 package com.coffeedar.app
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,6 +18,17 @@ enum class VerdictFilter(val label: String) {
     NAO_VOLTARIA("Nao voltaria"),
 }
 
+data class ImportState(
+    val uri: Uri,
+    val autores: List<String> = emptyList(),
+    val autor: String? = null,
+    val candidatos: List<ImportCandidate> = emptyList(),
+    val selecionados: Set<String> = emptySet(),
+    val carregando: Boolean = true,
+    val salvando: Boolean = false,
+    val erro: String? = null,
+)
+
 data class UiState(
     val query: String = "",
     val filter: VerdictFilter = VerdictFilter.TODOS,
@@ -25,10 +37,18 @@ data class UiState(
 
 class VisitViewModel(app: Application) : AndroidViewModel(app) {
 
+    private val contexto: Context = app.applicationContext
+
     val store = VisitStore(app)
 
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
+
+    private val _importacao = MutableStateFlow<ImportState?>(null)
+    val importacao: StateFlow<ImportState?> = _importacao.asStateFlow()
+
+    /** Mensagens cruas da conversa, guardadas pra poder trocar de autor sem reler o arquivo. */
+    private var mensagensDaConversa: List<ChatMessage> = emptyList()
 
     val visits: StateFlow<List<Visit>> = store.visits
 
@@ -86,6 +106,126 @@ class VisitViewModel(app: Application) : AndroidViewModel(app) {
     fun descartarFoto(nome: String) {
         viewModelScope.launch { store.deleteOrphanPhoto(nome) }
     }
+
+    // ----------------------------------------------- importar conversa do zap
+
+    fun abrirConversa(uri: Uri) {
+        _importacao.value = ImportState(uri = uri)
+        viewModelScope.launch {
+            val conteudo = WhatsAppImport.readChatText(contexto, uri)
+            if (conteudo.isNullOrBlank()) {
+                _importacao.value = ImportState(
+                    uri = uri,
+                    carregando = false,
+                    erro = "Nao achei a conversa nesse arquivo. Exporte de novo pelo WhatsApp (Exportar conversa > Incluir midia) e escolha o .zip ou o .txt.",
+                )
+                return@launch
+            }
+
+            val mensagens = WhatsAppImport.parse(conteudo)
+            mensagensDaConversa = mensagens
+
+            if (mensagens.isEmpty()) {
+                _importacao.value = ImportState(
+                    uri = uri,
+                    carregando = false,
+                    erro = "Esse arquivo nao parece uma conversa exportada do WhatsApp.",
+                )
+                return@launch
+            }
+
+            val autor = WhatsAppImport.autorProvavel(mensagens)
+            val candidatos = WhatsAppImport.candidatos(mensagens, autor)
+            _importacao.value = ImportState(
+                uri = uri,
+                autores = WhatsAppImport.autores(mensagens),
+                autor = autor,
+                candidatos = candidatos,
+                selecionados = candidatos.map { it.key }.toSet(),
+                carregando = false,
+            )
+        }
+    }
+
+    fun trocarAutor(autor: String?) {
+        val atual = _importacao.value ?: return
+        val candidatos = WhatsAppImport.candidatos(mensagensDaConversa, autor)
+        _importacao.value = atual.copy(
+            autor = autor,
+            candidatos = candidatos,
+            selecionados = candidatos.map { it.key }.toSet(),
+        )
+    }
+
+    fun alternarCandidato(key: String) {
+        val atual = _importacao.value ?: return
+        val novos = if (key in atual.selecionados) atual.selecionados - key else atual.selecionados + key
+        _importacao.value = atual.copy(selecionados = novos)
+    }
+
+    fun marcarTodos(marcar: Boolean) {
+        val atual = _importacao.value ?: return
+        _importacao.value = atual.copy(
+            selecionados = if (marcar) atual.candidatos.map { it.key }.toSet() else emptySet(),
+        )
+    }
+
+    fun renomearCandidato(key: String, nome: String) {
+        val atual = _importacao.value ?: return
+        _importacao.value = atual.copy(
+            candidatos = atual.candidatos.map { candidato ->
+                if (candidato.key == key) {
+                    candidato.copy(suggestion = candidato.suggestion.copy(placeName = nome))
+                } else {
+                    candidato
+                }
+            },
+        )
+    }
+
+    fun confirmarImportacao(onDone: () -> Unit) {
+        val atual = _importacao.value ?: return
+        val escolhidos = atual.candidatos.filter { it.key in atual.selecionados }
+        if (escolhidos.isEmpty()) {
+            mostrarMensagem("Marque pelo menos um lugar")
+            return
+        }
+
+        _importacao.value = atual.copy(salvando = true)
+        viewModelScope.launch {
+            val fotosSalvas = WhatsAppImport.extrairFotos(
+                context = contexto,
+                uri = atual.uri,
+                desejadas = escolhidos.flatMap { it.attachments }.toSet(),
+                store = store,
+            )
+
+            escolhidos.sortedBy { it.suggestion.visitedAt }.forEach { candidato ->
+                val fotos = candidato.attachments.mapNotNull { fotosSalvas[it] }
+                store.upsert(candidato.suggestion.copy(photos = fotos))
+            }
+
+            val semFoto = escolhidos.count { candidato ->
+                candidato.attachments.isNotEmpty() && candidato.attachments.none { it in fotosSalvas }
+            }
+            _importacao.value = null
+            mensagensDaConversa = emptyList()
+            mostrarMensagem(
+                buildString {
+                    append("${escolhidos.size} lugar(es) importado(s)")
+                    if (semFoto > 0) append(" - $semFoto sem foto (exporte com midia)")
+                }
+            )
+            onDone()
+        }
+    }
+
+    fun cancelarImportacao() {
+        _importacao.value = null
+        mensagensDaConversa = emptyList()
+    }
+
+    // ------------------------------------------------------------- backup
 
     fun exportarBackup(onReady: (File) -> Unit) {
         viewModelScope.launch {

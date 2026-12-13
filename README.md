@@ -21,7 +21,27 @@ Tudo fica **offline, no seu celular**. Nenhum dado é enviado para lugar nenhum.
 - 🔎 **Busca e filtros** — procure por nome, pedido ou anotação; filtre pelos lugares
   que valem a volta
 - 📤 **Compartilhar** — manda o resumo + foto direto no WhatsApp
+- 📥 **Importar a conversa do WhatsApp** — exporte o grupo com mídia e o app lê o `.zip`
+  direto no celular, separa cada post (foto + o que você escreveu) e já cria as visitas
 - 💾 **Backup** — exporta tudo num arquivo JSON e importa de volta quando trocar de celular
+
+## Como trazer o histórico do grupo do WhatsApp
+
+1. No WhatsApp: abra o grupo → toque no **nome do grupo** → role até o fim →
+   **Exportar conversa** → **Incluir mídia**
+2. Salve o `.zip` no celular (Arquivos, Downloads, Drive — onde preferir)
+3. No Coffeedar: menu **⋮** → **Importar conversa do WhatsApp** → escolha o `.zip`
+4. O app mostra **o que entendeu de cada post** — confira o nome do lugar, desmarque o
+   que não for café e toque em **Importar**
+
+O que o app tenta adivinhar de cada post: nome do lugar (primeira linha), o que você
+pediu ("pedi...", "tomei...", "comi..."), nota (`4/5`, `nota 8`, ⭐⭐⭐⭐), preço (`R$ 25`),
+tipo do lugar (padaria, doceria, bar...) e o veredito ("voltaria", "não volto", "nunca mais").
+O texto completo vai para "o que eu achei", e nada é salvo antes de você confirmar —
+depois dá para editar cada visita normalmente.
+
+> Se o grupo tiver mais gente, o app detecta quem mais postou foto e já começa por essa
+> pessoa; dá para trocar de autor na própria tela de revisão.
 
 ## Como instalar o APK no celular
 
@@ -62,6 +82,8 @@ Precisa do Android Studio (ou do Android SDK + JDK 17):
 | `Model.kt` | O registro de uma visita (`Visit`) e o veredito |
 | `VisitStore.kt` | Salva/carrega o JSON, gerencia fotos e backups |
 | `VisitViewModel.kt` | Estado da tela, busca e filtros |
+| `WhatsAppImport.kt` | Lê o `.zip` exportado, interpreta a conversa e sugere as visitas |
+| `ImportScreen.kt` | Tela de revisão antes de importar |
 | `ListScreen.kt` | Lista dos lugares, busca, filtros e resumo |
 | `DetailScreen.kt` | Detalhe da visita, mapa, compartilhar, excluir |
 | `EditScreen.kt` | Formulário de novo/editar café |

@@ -35,6 +35,7 @@ object Rotas {
     const val LISTA = "lista"
     const val DETALHE = "detalhe/{id}"
     const val EDITAR = "editar?id={id}"
+    const val IMPORTAR = "importar"
 
     fun detalhe(id: String) = "detalhe/$id"
     fun editar(id: String? = null) = if (id == null) "editar?id=" else "editar?id=$id"
@@ -50,6 +51,14 @@ fun CoffeedarApp(viewModel: VisitViewModel = viewModel()) {
                 viewModel = viewModel,
                 onAdicionar = { navController.navigate(Rotas.editar(null)) },
                 onAbrir = { visita -> navController.navigate(Rotas.detalhe(visita.id)) },
+                onImportarConversa = { navController.navigate(Rotas.IMPORTAR) },
+            )
+        }
+
+        composable(Rotas.IMPORTAR) {
+            ImportScreen(
+                viewModel = viewModel,
+                onVoltar = { navController.popBackStack() },
             )
         }
 
