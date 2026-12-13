@@ -352,25 +352,31 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
                 store = store,
             )
 
-            // Mesmo nome = mesmo lugar: varios posts viram varias visitas do mesmo cafe.
-            val lugaresPorChave = store.places.value
-                .associateBy { chaveDoNome(it.name) }
-                .toMutableMap()
+            // Mesmo lugar, mesmo com grafia diferente ("Dona" / "donna"): varios posts
+            // viram varios logs da mesma pagina.
+            val lugaresConhecidos = store.places.value.toMutableList()
+            // Logs que eu ja tenho, pela data e hora exatas do post.
+            val visitasPorMomento = store.visits.value.associateBy { it.visitedAt }
             val novosLugares = mutableListOf<Place>()
             val novasVisitas = mutableListOf<Visit>()
+            var completados = 0
 
             escolhidos.sortedBy { it.visit.visitedAt }.forEach { candidato ->
-                val chave = chaveDoNome(candidato.place.name)
-                val existente = lugaresPorChave[chave].takeIf { chave.isNotBlank() }
+                val indice = lugaresConhecidos.indexOfFirst {
+                    WhatsAppImport.mesmoLugar(it.name, candidato.place.name)
+                }
+                val existente = lugaresConhecidos.getOrNull(indice)
 
                 val lugar = when {
                     existente == null -> candidato.place.also {
-                        if (chave.isNotBlank()) lugaresPorChave[chave] = it
+                        // Sem nome nao da pra reaproveitar: cada um vira um lugar a parte.
+                        lugaresConhecidos.add(it)
                         novosLugares.add(it)
                     }
                     // Ja conheco o lugar: se eu fui agora, ele sai do "quero ir".
                     existente.wish && !candidato.place.wish -> existente.copy(wish = false).also {
-                        lugaresPorChave[chave] = it
+                        lugaresConhecidos[indice] = it
+                        novosLugares.removeAll { antigo -> antigo.id == it.id }
                         novosLugares.add(it)
                     }
                     else -> existente
@@ -378,18 +384,37 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
 
                 if (!candidato.place.wish) {
                     val fotos = candidato.attachments.mapNotNull { fotosSalvas[it] }
-                    novasVisitas.add(candidato.visit.copy(placeId = lugar.id, photos = fotos))
+                    val jaRegistrado = visitasPorMomento[candidato.visit.visitedAt]
+                    when {
+                        // Post novo: vira um log novo.
+                        jaRegistrado == null ->
+                            novasVisitas.add(candidato.visit.copy(placeId = lugar.id, photos = fotos))
+                        // Eu ja tenho esse log (veio de um backup sem fotos, por exemplo):
+                        // completo as fotos dele e nao encosto no que voce escreveu.
+                        jaRegistrado.photos.isEmpty() && fotos.isNotEmpty() -> {
+                            novasVisitas.add(jaRegistrado.copy(photos = fotos))
+                            completados++
+                        }
+                        // Ja importei isso antes: nao duplica.
+                        else -> Unit
+                    }
                 }
             }
 
             store.upsertAll(novosLugares, novasVisitas)
 
+            // Fotos extraidas que nao foram usadas (posts pulados) nao ficam ocupando espaco.
+            val usadas = novasVisitas.flatMap { it.photos }.toSet()
+            fotosSalvas.values.filterNot { it in usadas }.forEach { store.deleteOrphanPhoto(it) }
+
             val querIr = escolhidos.count { it.place.wish }
             _importacao.value = null
             mensagensDaConversa = emptyList()
+            val novos = novasVisitas.size - completados
             mostrarMensagem(
                 buildString {
-                    append("${novasVisitas.size} visita(s) importada(s)")
+                    append("$novos log(s) importado(s)")
+                    if (completados > 0) append(", $completados ganharam as fotos de volta")
                     if (querIr > 0) append(" e $querIr na lista Quero ir")
                 }
             )
