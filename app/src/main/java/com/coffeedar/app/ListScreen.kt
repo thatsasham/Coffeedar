@@ -22,9 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
@@ -43,6 +43,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -65,20 +67,21 @@ import coil.compose.AsyncImage
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListScreen(
-    viewModel: VisitViewModel,
-    onAdicionar: () -> Unit,
-    onAbrir: (Visit) -> Unit,
+    viewModel: CoffeedarViewModel,
+    onNovaVisita: () -> Unit,
+    onNovoDesejo: () -> Unit,
+    onAbrirLugar: (Place) -> Unit,
     onImportarConversa: () -> Unit,
 ) {
     val context = LocalContext.current
-    val todas by viewModel.visits.collectAsStateWithLifecycle()
+    val todos by viewModel.lugares.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var menuAberto by remember { mutableStateOf(false) }
 
-    val lista = remember(todas, ui.query, ui.filter) { viewModel.visitasFiltradas(todas, ui) }
+    val lista = remember(todos, ui) { viewModel.listaVisivel(todos, ui) }
 
-    val importLauncher = rememberLauncherForActivityResult(
+    val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) viewModel.importarBackup(uri) }
 
@@ -120,9 +123,7 @@ fun ListScreen(
                             onClick = {
                                 menuAberto = false
                                 runCatching {
-                                    conversaLauncher.launch(
-                                        arrayOf("application/zip", "text/plain", "*/*")
-                                    )
+                                    conversaLauncher.launch(arrayOf("application/zip", "text/plain", "*/*"))
                                 }
                             },
                         )
@@ -154,7 +155,7 @@ fun ListScreen(
                             onClick = {
                                 menuAberto = false
                                 runCatching {
-                                    importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    backupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 }
                             },
                         )
@@ -166,11 +167,19 @@ fun ListScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAdicionar,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Novo cafe") },
-            )
+            if (ui.aba == Aba.VISITADOS) {
+                ExtendedFloatingActionButton(
+                    onClick = onNovaVisita,
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("Nova visita") },
+                )
+            } else {
+                ExtendedFloatingActionButton(
+                    onClick = onNovoDesejo,
+                    icon = { Icon(Icons.Filled.BookmarkAdd, contentDescription = null) },
+                    text = { Text("Quero ir") },
+                )
+            }
         },
     ) { innerPadding ->
         Column(
@@ -178,42 +187,58 @@ fun ListScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
+            TabRow(
+                selectedTabIndex = ui.aba.ordinal,
+                containerColor = MaterialTheme.colorScheme.background,
+            ) {
+                Aba.entries.forEach { aba ->
+                    val quantos = when (aba) {
+                        Aba.VISITADOS -> todos.count { it.visitCount > 0 }
+                        Aba.QUERO_IR -> todos.count { it.place.wish && it.visitCount == 0 }
+                    }
+                    Tab(
+                        selected = ui.aba == aba,
+                        onClick = { viewModel.onAbaChange(aba) },
+                        text = { Text(if (quantos > 0) "${aba.label} ($quantos)" else aba.label) },
+                    )
+                }
+            }
+
             OutlinedTextField(
                 value = ui.query,
                 onValueChange = viewModel::onQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 placeholder = { Text("Buscar lugar, pedido ou anotacao") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions.Default,
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                VerdictFilter.entries.forEach { filtro ->
-                    FilterChip(
-                        selected = ui.filter == filtro,
-                        onClick = { viewModel.onFilterChange(filtro) },
-                        label = { Text(filtro.label) },
-                    )
+            if (ui.aba == Aba.VISITADOS) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VerdictFilter.entries.forEach { filtro ->
+                        FilterChip(
+                            selected = ui.filter == filtro,
+                            onClick = { viewModel.onFilterChange(filtro) },
+                            label = { Text(filtro.label) },
+                        )
+                    }
                 }
-            }
-
-            if (todas.isNotEmpty()) {
-                Resumo(todas, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Resumo(todos, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
 
             if (lista.isEmpty()) {
                 EstadoVazio(
-                    temVisitas = todas.isNotEmpty(),
+                    aba = ui.aba,
+                    filtrando = ui.query.isNotBlank() || ui.filter != VerdictFilter.TODOS,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -221,8 +246,16 @@ fun ListScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(lista, key = { it.id }) { visita ->
-                        VisitCard(visita = visita, store = viewModel.store, onClick = { onAbrir(visita) })
+                    items(lista, key = { it.place.id }) { lugar ->
+                        if (lugar.place.wish && lugar.visitCount == 0) {
+                            DesejoCard(lugar = lugar, onClick = { onAbrirLugar(lugar.place) })
+                        } else {
+                            LugarCard(
+                                lugar = lugar,
+                                store = viewModel.store,
+                                onClick = { onAbrirLugar(lugar.place) },
+                            )
+                        }
                     }
                 }
             }
@@ -231,14 +264,19 @@ fun ListScreen(
 }
 
 @Composable
-private fun Resumo(todas: List<Visit>, modifier: Modifier = Modifier) {
-    val voltaria = todas.count { it.verdictEnum == Verdict.VOLTARIA }
-    val comNota = todas.filter { it.rating > 0 }
-    val media = if (comNota.isEmpty()) 0.0 else comNota.sumOf { it.rating }.toDouble() / comNota.size
+private fun Resumo(todos: List<PlaceWithVisits>, modifier: Modifier = Modifier) {
+    val visitados = todos.filter { it.visitCount > 0 }
+    if (visitados.isEmpty()) return
+
+    val visitas = visitados.sumOf { it.visitCount }
+    val voltaria = visitados.count { it.vereditoAtual == Verdict.VOLTARIA }
+    val comNota = visitados.mapNotNull { it.notaMedia }
+    val media = if (comNota.isEmpty()) 0.0 else comNota.average()
 
     Text(
         text = buildString {
-            append("${todas.size} ${if (todas.size == 1) "lugar" else "lugares"}")
+            append("${visitados.size} ${if (visitados.size == 1) "lugar" else "lugares"}")
+            append(" · $visitas ${if (visitas == 1) "visita" else "visitas"}")
             append(" · $voltaria que eu voltaria")
             if (media > 0) append(" · media ${String.format(java.util.Locale.getDefault(), "%.1f", media)}")
         },
@@ -249,7 +287,7 @@ private fun Resumo(todas: List<Visit>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun VisitCard(visita: Visit, store: VisitStore, onClick: () -> Unit) {
+private fun LugarCard(lugar: PlaceWithVisits, store: CoffeedarStore, onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -266,11 +304,11 @@ private fun VisitCard(visita: Visit, store: VisitStore, onClick: () -> Unit) {
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                val capa = visita.photos.firstOrNull()
+                val capa = lugar.capa
                 if (capa != null) {
                     AsyncImage(
                         model = store.photoFile(capa),
-                        contentDescription = visita.placeName,
+                        contentDescription = lugar.place.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -287,35 +325,44 @@ private fun VisitCard(visita: Visit, store: VisitStore, onClick: () -> Unit) {
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = visita.placeName.ifBlank { "Sem nome" },
+                    text = lugar.place.name.ifBlank { "Sem nome" },
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${visita.category} · ${visita.visitedAt.asShortDate()}",
+                    text = buildString {
+                        append(lugar.place.category)
+                        val ultima = lugar.ultimaVisita
+                        if (ultima != null) append(" · ${ultima.visitedAt.asShortDate()}")
+                        if (lugar.visitCount > 1) append(" · ${lugar.visitCount} visitas")
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (visita.ordered.isNotBlank()) {
+
+                val pedido = lugar.ultimaVisita?.ordered.orEmpty()
+                if (pedido.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Pedi: ${visita.ordered}",
+                        text = "Pedi: $pedido",
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (visita.rating > 0) {
-                        StarRating(rating = visita.rating, starSize = 16)
+                    val nota = lugar.notaMedia
+                    if (nota != null) {
+                        StarRating(rating = Math.round(nota).toInt(), starSize = 16)
                         Spacer(Modifier.width(8.dp))
                     }
-                    VerdictBadge(visita.verdictEnum)
-                    if (visita.hasLocation || visita.address.isNotBlank()) {
+                    lugar.vereditoAtual?.let { VerdictBadge(it) }
+                    if (lugar.place.hasLocation || lugar.place.address.isNotBlank()) {
                         Spacer(Modifier.width(6.dp))
                         Icon(
                             Icons.Filled.LocationOn,
@@ -331,30 +378,84 @@ private fun VisitCard(visita: Visit, store: VisitStore, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EstadoVazio(temVisitas: Boolean, modifier: Modifier = Modifier) {
+private fun DesejoCard(lugar: PlaceWithVisits, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.dp,
+    ) {
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+            Icon(
+                Icons.Filled.BookmarkAdd,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = lugar.place.name.ifBlank { "Sem nome" },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val detalhe = listOfNotNull(
+                    lugar.place.category.takeIf { it.isNotBlank() },
+                    lugar.place.recommendedBy.takeIf { it.isNotBlank() }?.let { "indicou: $it" },
+                    lugar.place.address.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (detalhe.isNotBlank()) {
+                    Text(
+                        text = detalhe,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (lugar.place.wishNote.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = lugar.place.wishNote,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EstadoVazio(aba: Aba, filtrando: Boolean, modifier: Modifier = Modifier) {
+    val (titulo, detalhe) = when {
+        filtrando -> "Nada encontrado" to "Tente outra busca ou volte pro filtro Todos."
+        aba == Aba.VISITADOS -> "Seu diario de cafe esta vazio" to
+            "Toque em Nova visita pra registrar o primeiro lugar: foto, o que voce pediu e o que achou."
+        else -> "Nenhum lugar na lista ainda" to
+            "Toque em Quero ir pra anotar uma indicacao, ou compartilhe um lugar do Google Maps direto pro Coffeedar."
+    }
+
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(32.dp),
         ) {
             Icon(
-                Icons.Filled.Coffee,
+                if (aba == Aba.VISITADOS) Icons.Filled.Coffee else Icons.Filled.BookmarkAdd,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
                 tint = MaterialTheme.colorScheme.outline,
             )
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = if (temVisitas) "Nada encontrado com esse filtro" else "Seu diario de cafe esta vazio",
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Text(titulo, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = if (temVisitas) {
-                    "Tente outra busca ou volte pro filtro Todos."
-                } else {
-                    "Toque em Novo cafe pra registrar o primeiro lugar: foto, o que voce pediu e o que achou."
-                },
+                text = detalhe,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

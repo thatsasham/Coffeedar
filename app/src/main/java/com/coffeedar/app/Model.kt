@@ -6,52 +6,126 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-/** O veredito: eu volto nesse lugar ou nao? */
+/** O veredito de uma visita: eu volto nesse lugar ou nao? */
 enum class Verdict(val label: String, val emoji: String) {
     VOLTARIA("Voltaria", "💚"),
     TALVEZ("Talvez", "💛"),
     NAO_VOLTARIA("Nao voltaria", "❤️");
 
     companion object {
-        fun from(name: String?): Verdict =
-            entries.firstOrNull { it.name == name } ?: TALVEZ
+        fun from(name: String?): Verdict = entries.firstOrNull { it.name == name } ?: TALVEZ
     }
 }
 
 val CATEGORIAS = listOf("Cafeteria", "Padaria", "Restaurante", "Bar", "Doceria", "Outro")
 
+/**
+ * Um lugar. Existe uma vez so, mesmo que voce va nele dez vezes.
+ * Com [wish] = true ele esta na lista "Quero ir" e ainda nao tem visita nenhuma.
+ */
 @Serializable
-data class Visit(
+data class Place(
     val id: String = UUID.randomUUID().toString(),
-    val placeName: String = "",
+    val name: String = "",
     val category: String = "Cafeteria",
     val address: String = "",
     val lat: Double? = null,
     val lng: Double? = null,
-    /** O que eu pedi. */
+    /** Link do Google Maps, quando o lugar chega compartilhado de la. */
+    val mapsUrl: String = "",
+    val wish: Boolean = false,
+    /** Quem indicou o lugar. */
+    val recommendedBy: String = "",
+    /** Por que eu quero ir / o que falaram dele. */
+    val wishNote: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    val hasLocation: Boolean get() = lat != null && lng != null
+
+    val temComoAbrirNoMapa: Boolean
+        get() = hasLocation || address.isNotBlank() || mapsUrl.isNotBlank() || name.isNotBlank()
+}
+
+/** Uma ida ao lugar: o que eu pedi dessa vez e o que eu achei. */
+@Serializable
+data class Visit(
+    val id: String = UUID.randomUUID().toString(),
+    val placeId: String = "",
     val ordered: String = "",
     /** Nota de 1 a 5; 0 = sem nota. */
     val rating: Int = 0,
     val price: String = "",
-    /** O que eu achei. */
     val notes: String = "",
-    val verdict: String = Verdict.TALVEZ.name,
+    val verdict: String = "TALVEZ",
     /** Nomes de arquivo dentro de filesDir/fotos. */
     val photos: List<String> = emptyList(),
     val visitedAt: Long = System.currentTimeMillis(),
     val createdAt: Long = System.currentTimeMillis(),
 ) {
     val verdictEnum: Verdict get() = Verdict.from(verdict)
+}
 
-    val hasLocation: Boolean get() = lat != null && lng != null
+/** Um lugar junto das suas visitas, que e como as telas enxergam as coisas. */
+data class PlaceWithVisits(
+    val place: Place,
+    val visits: List<Visit>,
+) {
+    val visitCount: Int get() = visits.size
+
+    val ultimaVisita: Visit? get() = visits.maxByOrNull { it.visitedAt }
+
+    val notaMedia: Double?
+        get() = visits.filter { it.rating > 0 }
+            .takeIf { it.isNotEmpty() }
+            ?.let { comNota -> comNota.sumOf { it.rating }.toDouble() / comNota.size }
+
+    /** O veredito que vale e o da visita mais recente — opiniao muda. */
+    val vereditoAtual: Verdict? get() = ultimaVisita?.verdictEnum
+
+    val capa: String? get() = visits.sortedByDescending { it.visitedAt }
+        .firstNotNullOfOrNull { it.photos.firstOrNull() }
+
+    val totalFotos: Int get() = visits.sumOf { it.photos.size }
 
     fun matches(query: String): Boolean {
         if (query.isBlank()) return true
         val q = query.trim().lowercase(Locale.getDefault())
-        return listOf(placeName, category, address, ordered, notes)
-            .any { it.lowercase(Locale.getDefault()).contains(q) }
+        val campos = listOf(
+            place.name, place.category, place.address, place.recommendedBy, place.wishNote,
+        ) + visits.flatMap { listOf(it.ordered, it.notes) }
+        return campos.any { it.lowercase(Locale.getDefault()).contains(q) }
     }
 }
+
+/** Formato antigo (v1), quando lugar e visita eram a mesma coisa. */
+@Serializable
+data class LegacyVisit(
+    val id: String = UUID.randomUUID().toString(),
+    val placeName: String = "",
+    val category: String = "Cafeteria",
+    val address: String = "",
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val ordered: String = "",
+    val rating: Int = 0,
+    val price: String = "",
+    val notes: String = "",
+    val verdict: String = "TALVEZ",
+    val photos: List<String> = emptyList(),
+    val visitedAt: Long = System.currentTimeMillis(),
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/** Nome normalizado, pra nao criar dois lugares por causa de acento ou caixa. */
+fun chaveDoNome(nome: String): String =
+    nome.lowercase(Locale.getDefault())
+        .replace(Regex("[àáâãä]"), "a")
+        .replace(Regex("[èéêë]"), "e")
+        .replace(Regex("[ìíîï]"), "i")
+        .replace(Regex("[òóôõö]"), "o")
+        .replace(Regex("[ùúûü]"), "u")
+        .replace("ç", "c")
+        .replace(Regex("[^a-z0-9]"), "")
 
 private val dayFormat = SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR"))
 private val longFormat = SimpleDateFormat("dd 'de' MMMM 'de' yyyy", Locale("pt", "BR"))

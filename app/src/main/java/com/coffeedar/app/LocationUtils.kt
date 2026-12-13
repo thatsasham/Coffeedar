@@ -20,7 +20,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
-data class Place(val lat: Double, val lng: Double, val address: String)
+/** O resultado do GPS: onde eu estou agora e o endereco que o celular achou. */
+data class LocalAtual(val lat: Double, val lng: Double, val address: String)
 
 object LocationUtils {
 
@@ -32,7 +33,7 @@ object LocationUtils {
 
     /** Pega a posicao atual (ou a ultima conhecida) e tenta descobrir o endereco. */
     @SuppressLint("MissingPermission")
-    suspend fun currentPlace(context: Context): Place? {
+    suspend fun currentPlace(context: Context): LocalAtual? {
         if (!hasPermission(context)) return null
         val manager = ContextCompat.getSystemService(context, LocationManager::class.java) ?: return null
 
@@ -41,7 +42,7 @@ object LocationUtils {
             ?: return null
 
         val address = withContext(Dispatchers.IO) { addressFor(context, location.latitude, location.longitude) }
-        return Place(location.latitude, location.longitude, address)
+        return LocalAtual(location.latitude, location.longitude, address)
     }
 
     @SuppressLint("MissingPermission")
@@ -108,16 +109,25 @@ object LocationUtils {
         }.getOrDefault("")
     }
 
-    /** Abre o ponto no app de mapas do celular. */
-    fun openInMaps(context: Context, visit: Visit) {
-        val label = Uri.encode(visit.placeName.ifBlank { "Local" })
+    /** Abre o lugar no app de mapas do celular. */
+    fun openInMaps(context: Context, place: Place) {
+        val label = Uri.encode(place.name.ifBlank { "Local" })
         val uri = when {
-            visit.hasLocation -> Uri.parse("geo:${visit.lat},${visit.lng}?q=${visit.lat},${visit.lng}($label)")
-            visit.address.isNotBlank() -> Uri.parse("geo:0,0?q=${Uri.encode(visit.address)}")
+            place.mapsUrl.isNotBlank() -> Uri.parse(place.mapsUrl)
+            place.hasLocation -> Uri.parse("geo:${place.lat},${place.lng}?q=${place.lat},${place.lng}($label)")
+            place.address.isNotBlank() -> Uri.parse("geo:0,0?q=${Uri.encode(place.address)}")
             else -> Uri.parse("geo:0,0?q=$label")
         }
         val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
+            .onFailure {
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$label"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
     }
 
     val supportsRuntimePermission: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M

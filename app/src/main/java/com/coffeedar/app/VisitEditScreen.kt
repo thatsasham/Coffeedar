@@ -1,6 +1,5 @@
 package com.coffeedar.app
 
-import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,10 +25,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,7 +50,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,27 +62,49 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import kotlinx.coroutines.launch
 
+/**
+ * Registrar uma ida: o que eu pedi dessa vez e o que eu achei.
+ * O lugar vem pronto ([placeId]) ou eu escrevo o nome aqui — se ja existir
+ * um lugar com esse nome, a visita entra nele em vez de criar outro.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditScreen(
-    viewModel: VisitViewModel,
+fun VisitEditScreen(
+    viewModel: CoffeedarViewModel,
+    placeId: String?,
     visitId: String?,
     onVoltar: () -> Unit,
 ) {
     val context = LocalContext.current
-    val escopo = rememberCoroutineScope()
-    val todas by viewModel.visits.collectAsStateWithLifecycle()
+    val todos by viewModel.lugares.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val original = remember(todas, visitId) { todas.firstOrNull { it.id == visitId } }
 
-    var rascunho by remember(original?.id) { mutableStateOf(original ?: Visit()) }
-    var buscandoLocal by remember { mutableStateOf(false) }
+    val original = remember(visitId, todos) { viewModel.visitaPorId(visitId) }
+    val lugarFixo = remember(todos, placeId, original) {
+        viewModel.lugarPorId(original?.placeId ?: placeId)?.place
+    }
+
+    var rascunho by remember(original?.id, lugarFixo?.id) {
+        mutableStateOf(original ?: Visit(placeId = lugarFixo?.id.orEmpty()))
+    }
+    var nomeDigitado by remember(lugarFixo?.id) { mutableStateOf(lugarFixo?.name.orEmpty()) }
+    var categoria by remember(lugarFixo?.id) { mutableStateOf(lugarFixo?.category ?: "Cafeteria") }
+    var erroNome by remember { mutableStateOf(false) }
     var mostrarCalendario by remember { mutableStateOf(false) }
     var fotoPendente by remember { mutableStateOf<String?>(null) }
-    var erroNome by remember { mutableStateOf(false) }
+
+    val sugestoes = remember(todos, nomeDigitado) {
+        if (lugarFixo != null || nomeDigitado.length < 2) {
+            emptyList()
+        } else {
+            val chave = chaveDoNome(nomeDigitado)
+            todos.map { it.place }
+                .filter { chave.isNotBlank() && chaveDoNome(it.name).contains(chave) }
+                .take(4)
+        }
+    }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
@@ -94,11 +112,8 @@ fun EditScreen(
         val nome = fotoPendente
         fotoPendente = null
         if (nome != null) {
-            if (sucesso) {
-                rascunho = rascunho.copy(photos = rascunho.photos + nome)
-            } else {
-                viewModel.descartarFoto(nome)
-            }
+            if (sucesso) rascunho = rascunho.copy(photos = rascunho.photos + nome)
+            else viewModel.descartarFoto(nome)
         }
     }
 
@@ -112,31 +127,6 @@ fun EditScreen(
         }
     }
 
-    fun buscarLocalizacao() {
-        buscandoLocal = true
-        escopo.launch {
-            val place = LocationUtils.currentPlace(context)
-            buscandoLocal = false
-            if (place != null) {
-                rascunho = rascunho.copy(
-                    lat = place.lat,
-                    lng = place.lng,
-                    address = if (place.address.isNotBlank()) place.address else rascunho.address,
-                )
-            } else {
-                viewModel.mostrarMensagem("Nao consegui pegar a localizacao agora")
-            }
-        }
-    }
-
-    val permissaoLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { concedidas ->
-        if (concedidas.values.any { it }) buscarLocalizacao() else {
-            viewModel.mostrarMensagem("Sem permissao de localizacao")
-        }
-    }
-
     LaunchedEffect(ui.mensagem) {
         val texto = ui.mensagem
         if (texto != null) {
@@ -145,11 +135,32 @@ fun EditScreen(
         }
     }
 
+    fun salvar() {
+        if (lugarFixo != null) {
+            viewModel.salvarVisita(rascunho.copy(placeId = lugarFixo.id)) { onVoltar() }
+            return
+        }
+        if (nomeDigitado.isBlank()) {
+            erroNome = true
+            viewModel.mostrarMensagem("Da um nome pro lugar")
+            return
+        }
+        viewModel.salvarVisitaNoLugarChamado(nomeDigitado.trim(), categoria, rascunho) { onVoltar() }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(if (original == null) "Novo cafe" else "Editar") },
+                title = {
+                    Text(
+                        when {
+                            original != null -> "Editar visita"
+                            lugarFixo != null -> lugarFixo.name.ifBlank { "Nova visita" }
+                            else -> "Nova visita"
+                        }
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onVoltar) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
@@ -162,14 +173,7 @@ fun EditScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = {
-                    if (rascunho.placeName.isBlank()) {
-                        erroNome = true
-                        viewModel.mostrarMensagem("Da um nome pro lugar")
-                    } else {
-                        viewModel.salvar(rascunho) { onVoltar() }
-                    }
-                },
+                onClick = { salvar() },
                 icon = { Icon(Icons.Filled.Check, contentDescription = null) },
                 text = { Text("Salvar") },
             )
@@ -183,40 +187,66 @@ fun EditScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
-                value = rascunho.placeName,
-                onValueChange = {
-                    erroNome = false
-                    rascunho = rascunho.copy(placeName = it)
-                },
-                label = { Text("Nome do lugar") },
-                isError = erroNome,
-                supportingText = if (erroNome) {
-                    { Text("Escreve o nome do lugar pra eu conseguir salvar") }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Next,
-                ),
-            )
+            if (lugarFixo == null) {
+                OutlinedTextField(
+                    value = nomeDigitado,
+                    onValueChange = {
+                        erroNome = false
+                        nomeDigitado = it
+                    },
+                    label = { Text("Nome do lugar") },
+                    isError = erroNome,
+                    supportingText = if (erroNome) {
+                        { Text("Escreve o nome do lugar pra eu conseguir salvar") }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Next,
+                    ),
+                )
 
-            Text("Tipo", style = MaterialTheme.typography.labelLarge)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CATEGORIAS.forEach { categoria ->
-                    FilterChip(
-                        selected = rascunho.category == categoria,
-                        onClick = { rascunho = rascunho.copy(category = categoria) },
-                        label = { Text(categoria) },
+                if (sugestoes.isNotEmpty()) {
+                    Text(
+                        "Ja tem esses na sua lista:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        sugestoes.forEach { lugar ->
+                            SuggestionChip(
+                                onClick = {
+                                    nomeDigitado = lugar.name
+                                    categoria = lugar.category
+                                },
+                                label = { Text(lugar.name) },
+                            )
+                        }
+                    }
+                }
+
+                Text("Tipo", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CATEGORIAS.forEach { opcao ->
+                        FilterChip(
+                            selected = categoria == opcao,
+                            onClick = { categoria = opcao },
+                            label = { Text(opcao) },
+                        )
+                    }
                 }
             }
 
@@ -224,7 +254,7 @@ fun EditScreen(
                 value = rascunho.ordered,
                 onValueChange = { rascunho = rascunho.copy(ordered = it) },
                 label = { Text("O que eu pedi") },
-                placeholder = { Text("Ex: capuccino + pao de queijo") },
+                placeholder = { Text("Ex: espresso tonica + pao de queijo") },
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             )
@@ -233,7 +263,7 @@ fun EditScreen(
                 value = rascunho.notes,
                 onValueChange = { rascunho = rascunho.copy(notes = it) },
                 label = { Text("O que eu achei") },
-                placeholder = { Text("Cafe forte, atendimento otimo, meio caro...") },
+                placeholder = { Text("Cafe queimado, croissant otimo, meio caro...") },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -276,48 +306,6 @@ fun EditScreen(
                 label = { Text(rascunho.visitedAt.asLongDate()) },
             )
 
-            Text("Onde", style = MaterialTheme.typography.labelLarge)
-            OutlinedTextField(
-                value = rascunho.address,
-                onValueChange = { rascunho = rascunho.copy(address = it) },
-                label = { Text("Endereco ou bairro") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AssistChip(
-                    onClick = {
-                        if (LocationUtils.hasPermission(context)) {
-                            buscarLocalizacao()
-                        } else {
-                            permissaoLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                                )
-                            )
-                        }
-                    },
-                    enabled = !buscandoLocal,
-                    leadingIcon = {
-                        if (buscandoLocal) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    },
-                    label = { Text(if (buscandoLocal) "Buscando..." else "Usar minha localizacao") },
-                )
-                if (rascunho.hasLocation) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "GPS salvo",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
             Text("Fotos", style = MaterialTheme.typography.labelLarge)
             Row(
                 modifier = Modifier
@@ -348,10 +336,7 @@ fun EditScreen(
                                 contentDescription = "Remover foto",
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier
-                                    .background(
-                                        MaterialTheme.colorScheme.primary,
-                                        RoundedCornerShape(50),
-                                    )
+                                    .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
                                     .padding(2.dp)
                                     .size(16.dp),
                             )
@@ -423,7 +408,7 @@ fun EditScreen(
 }
 
 @Composable
-private fun BotaoFoto(
+fun BotaoFoto(
     icone: androidx.compose.ui.graphics.vector.ImageVector,
     texto: String,
     onClick: () -> Unit,

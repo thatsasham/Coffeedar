@@ -52,7 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImportScreen(
-    viewModel: VisitViewModel,
+    viewModel: CoffeedarViewModel,
     onVoltar: () -> Unit,
 ) {
     val estado by viewModel.importacao.collectAsStateWithLifecycle()
@@ -185,6 +185,7 @@ fun ImportScreen(
                             marcado = candidato.key in atual.selecionados,
                             onAlternar = { viewModel.alternarCandidato(candidato.key) },
                             onRenomear = { viewModel.renomearCandidato(candidato.key, it) },
+                            onAlternarDesejo = { viewModel.alternarDesejoCandidato(candidato.key) },
                         )
                     }
                 }
@@ -199,6 +200,7 @@ private fun CandidatoCard(
     marcado: Boolean,
     onAlternar: () -> Unit,
     onRenomear: (String) -> Unit,
+    onAlternarDesejo: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
@@ -212,9 +214,16 @@ private fun CandidatoCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 OutlinedTextField(
-                    value = candidato.suggestion.placeName,
+                    value = candidato.place.name,
                     onValueChange = onRenomear,
                     label = { Text("Nome do lugar") },
+                    placeholder = { Text("Nao consegui achar o nome") },
+                    supportingText = if (candidato.place.name.isBlank()) {
+                        { Text("Escreve o nome aqui — ou desmarca esse") }
+                    } else {
+                        null
+                    },
+                    isError = candidato.place.name.isBlank(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -223,7 +232,7 @@ private fun CandidatoCard(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = candidato.suggestion.visitedAt.asShortDate(),
+                        text = candidato.visit.visitedAt.asShortDate(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -242,12 +251,19 @@ private fun CandidatoCard(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    if (candidato.suggestion.rating > 0) {
-                        StarRating(rating = candidato.suggestion.rating, starSize = 14)
+                    if (candidato.visit.rating > 0) {
+                        StarRating(rating = candidato.visit.rating, starSize = 14)
                         Spacer(Modifier.width(6.dp))
                     }
-                    VerdictBadge(candidato.suggestion.verdictEnum)
+                    if (!candidato.place.wish) VerdictBadge(candidato.visit.verdictEnum)
                 }
+
+                Spacer(Modifier.height(6.dp))
+                FilterChip(
+                    selected = candidato.place.wish,
+                    onClick = onAlternarDesejo,
+                    label = { Text(if (candidato.place.wish) "Quero ir" else "Ja fui") },
+                )
 
                 if (candidato.rawText.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))

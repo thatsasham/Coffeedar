@@ -2,21 +2,29 @@
 
 Seu diário de cafés — aquele grupo do WhatsApp virou app.
 
-Cada lugar que você visita (cafeteria, padaria, restaurante...) vira um registro
-com **foto, o que você pediu, o que achou, nota, localização** e — o mais
-importante — **se você voltaria ou não**.
+Cada lugar que você visita (cafeteria, padaria, restaurante...) é **um lugar só no
+app**, mesmo que você vá dez vezes: cada ida vira uma **visita** com foto, o que você
+pediu naquele dia, o que achou, nota e — o mais importante — **se você voltaria**.
+
+Tem também a aba **Quero ir**, para os lugares que te indicaram e você ainda não foi.
 
 Tudo fica **offline, no seu celular**. Nenhum dado é enviado para lugar nenhum.
 
 ## O que dá pra fazer
 
+- 🧾 **Um lugar, várias visitas** — o histórico do café fica junto: nota média, última
+  ida, o que você pediu em cada uma
+- 🔖 **Quero ir** — lista dos lugares indicados; quando você registra a primeira visita,
+  ele sai da lista sozinho
 - 📸 **Fotos** — tirar na hora pela câmera ou escolher da galeria (várias por lugar)
 - ☕ **O que eu pedi** — capuccino, pão de queijo, o que for
 - 💭 **O que eu achei** — texto livre pras suas impressões
 - ⭐ **Nota de 1 a 5 estrelas**
 - 💚 **Eu voltaria?** — Voltaria / Talvez / Não voltaria
-- 📍 **Localização** — botão "usar minha localização" pega o GPS e tenta descobrir o
-  endereço; depois é só tocar em "Abrir no mapa" pra achar o lugar de novo
+- 📍 **Localização** — botão "estou aqui agora" pega o GPS e tenta descobrir o endereço;
+  depois é só tocar em "Abrir no mapa" pra achar o lugar de novo
+- 🗺️ **Vindo do Google Maps** — no Maps, toque em **Compartilhar** e escolha o Coffeedar:
+  o lugar chega com nome e endereço preenchidos, direto na lista "Quero ir"
 - 💰 Quanto custou e a data da visita
 - 🔎 **Busca e filtros** — procure por nome, pedido ou anotação; filtre pelos lugares
   que valem a volta
@@ -34,11 +42,22 @@ Tudo fica **offline, no seu celular**. Nenhum dado é enviado para lugar nenhum.
 4. O app mostra **o que entendeu de cada post** — confira o nome do lugar, desmarque o
    que não for café e toque em **Importar**
 
-O que o app tenta adivinhar de cada post: nome do lugar (primeira linha), o que você
-pediu ("pedi...", "tomei...", "comi..."), nota (`4/5`, `nota 8`, ⭐⭐⭐⭐), preço (`R$ 25`),
-tipo do lugar (padaria, doceria, bar...) e o veredito ("voltaria", "não volto", "nunca mais").
-O texto completo vai para "o que eu achei", e nada é salvo antes de você confirmar —
-depois dá para editar cada visita normalmente.
+**O nome do lugar** é procurado na ordem em que a gente costuma escrever no grupo:
+primeiro a legenda da foto, depois a mensagem logo antes dela, depois a logo depois.
+Se nenhuma delas parecer nome de lugar, o campo fica **em branco** de propósito — é
+melhor você digitar do que o app chutar um pedaço da resenha.
+
+Também são lidos: o que você pediu, nota (`4/5`, `nota 8`, ⭐⭐⭐⭐), preço (`R$ 25` ou
+`9 reais`), tipo do lugar e o veredito ("voltaria", "vale a pena", "não voltaria",
+"péssimo"). O texto do post inteiro vai para "o que eu achei".
+
+**Posts do mesmo lugar viram visitas do mesmo lugar**: se o nome bater (ignorando
+acento e maiúscula), tudo entra num cadastro só. Na tela de revisão dá para renomear —
+e renomear dois posts igual é justamente como você junta "Donna" e "Dona cafés especiais".
+Posts que são só indicação ("Laure café", "ir") entram como **Quero ir**; dá para
+alternar entre "Já fui" e "Quero ir" em cada um.
+
+Nada é salvo antes de você confirmar.
 
 > Se o grupo tiver mais gente, o app detecta quem mais postou foto e já começa por essa
 > pessoa; dá para trocar de autor na própria tela de revisão.
@@ -79,12 +98,15 @@ Precisa do Android Studio (ou do Android SDK + JDK 17):
 
 | Arquivo | O que faz |
 | --- | --- |
-| `Model.kt` | O registro de uma visita (`Visit`) e o veredito |
-| `VisitStore.kt` | Salva/carrega o JSON, gerencia fotos e backups |
-| `VisitViewModel.kt` | Estado da tela, busca e filtros |
-| `WhatsAppImport.kt` | Lê o `.zip` exportado, interpreta a conversa e sugere as visitas |
+| `Model.kt` | `Place` (o lugar), `Visit` (cada ida) e o veredito |
+| `Store.kt` | Salva/carrega os JSON, migra o formato antigo, fotos e backups |
+| `CoffeedarViewModel.kt` | Estado das telas, abas, busca, filtros e importação |
+| `WhatsAppImport.kt` | Lê o `.zip` exportado, interpreta a conversa e sugere lugares/visitas |
+| `MapsShare.kt` | Entende o texto que o Google Maps compartilha |
 | `ImportScreen.kt` | Tela de revisão antes de importar |
-| `ListScreen.kt` | Lista dos lugares, busca, filtros e resumo |
-| `DetailScreen.kt` | Detalhe da visita, mapa, compartilhar, excluir |
-| `EditScreen.kt` | Formulário de novo/editar café |
+| `ListScreen.kt` | Abas "Já fui" / "Quero ir", busca, filtros e resumo |
+| `PlaceScreen.kt` | O lugar e todas as suas visitas |
+| `VisitEditScreen.kt` | Formulário de uma visita |
+| `PlaceEditScreen.kt` | Cadastro do lugar (e do "Quero ir") |
+| `LocationUtils.kt` | GPS, endereço e abrir no mapa |
 | `Theme.kt` | Cores e tipografia |

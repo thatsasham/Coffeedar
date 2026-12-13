@@ -1,0 +1,385 @@
+package com.coffeedar.app
+
+import android.app.Application
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+
+enum class Aba(val label: String) {
+    VISITADOS("Já fui"),
+    QUERO_IR("Quero ir"),
+}
+
+enum class VerdictFilter(val label: String) {
+    TODOS("Todos"),
+    VOLTARIA("Voltaria"),
+    TALVEZ("Talvez"),
+    NAO_VOLTARIA("Nao voltaria"),
+}
+
+data class UiState(
+    val query: String = "",
+    val aba: Aba = Aba.VISITADOS,
+    val filter: VerdictFilter = VerdictFilter.TODOS,
+    val mensagem: String? = null,
+)
+
+data class ImportState(
+    val uri: Uri,
+    val autores: List<String> = emptyList(),
+    val autor: String? = null,
+    val candidatos: List<ImportCandidate> = emptyList(),
+    val selecionados: Set<String> = emptySet(),
+    val carregando: Boolean = true,
+    val salvando: Boolean = false,
+    val erro: String? = null,
+)
+
+class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val contexto: Context = app.applicationContext
+
+    val store = CoffeedarStore(app)
+
+    private val _ui = MutableStateFlow(UiState())
+    val ui: StateFlow<UiState> = _ui.asStateFlow()
+
+    private val _importacao = MutableStateFlow<ImportState?>(null)
+    val importacao: StateFlow<ImportState?> = _importacao.asStateFlow()
+
+    /** Mensagens cruas da conversa, pra trocar de autor sem reler o arquivo. */
+    private var mensagensDaConversa: List<ChatMessage> = emptyList()
+
+    /** Lugar que chegou compartilhado do Google Maps, esperando ser salvo. */
+    private val _lugarCompartilhado = MutableStateFlow<Place?>(null)
+    val lugarCompartilhado: StateFlow<Place?> = _lugarCompartilhado.asStateFlow()
+
+    val lugares: StateFlow<List<PlaceWithVisits>> =
+        combine(store.places, store.visits) { places, visits ->
+            val porLugar = visits.groupBy { it.placeId }
+            places.map { place ->
+                PlaceWithVisits(
+                    place = place,
+                    visits = porLugar[place.id].orEmpty().sortedByDescending { it.visitedAt },
+                )
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        viewModelScope.launch { store.load() }
+    }
+
+    // ------------------------------------------------------------- consultas
+
+    fun lugarPorId(id: String?): PlaceWithVisits? = lugares.value.firstOrNull { it.place.id == id }
+
+    fun visitaPorId(id: String?): Visit? = store.visits.value.firstOrNull { it.id == id }
+
+    /** O que aparece na lista: filtra pela aba, pela busca e pelo veredito. */
+    fun listaVisivel(todos: List<PlaceWithVisits>, state: UiState): List<PlaceWithVisits> {
+        val daAba = when (state.aba) {
+            Aba.VISITADOS -> todos.filter { it.visitCount > 0 }
+            Aba.QUERO_IR -> todos.filter { it.place.wish && it.visitCount == 0 }
+        }
+        return daAba
+            .filter { it.matches(state.query) }
+            .filter { lugar ->
+                when (state.filter) {
+                    VerdictFilter.TODOS -> true
+                    VerdictFilter.VOLTARIA -> lugar.vereditoAtual == Verdict.VOLTARIA
+                    VerdictFilter.TALVEZ -> lugar.vereditoAtual == Verdict.TALVEZ
+                    VerdictFilter.NAO_VOLTARIA -> lugar.vereditoAtual == Verdict.NAO_VOLTARIA
+                }
+            }
+            .sortedByDescending { lugar ->
+                if (state.aba == Aba.VISITADOS) {
+                    lugar.ultimaVisita?.visitedAt ?: lugar.place.createdAt
+                } else {
+                    lugar.place.createdAt
+                }
+            }
+    }
+
+    /** Lugares que ja existem, pra escolher na hora de registrar uma visita. */
+    fun lugaresParaEscolher(): List<Place> = lugares.value.map { it.place }.sortedBy { it.name }
+
+    // --------------------------------------------------------------- filtros
+
+    fun onQueryChange(value: String) {
+        _ui.value = _ui.value.copy(query = value)
+    }
+
+    fun onAbaChange(aba: Aba) {
+        _ui.value = _ui.value.copy(aba = aba, filter = VerdictFilter.TODOS)
+    }
+
+    fun onFilterChange(value: VerdictFilter) {
+        _ui.value = _ui.value.copy(filter = value)
+    }
+
+    fun mostrarMensagem(texto: String?) {
+        _ui.value = _ui.value.copy(mensagem = texto)
+    }
+
+    // ---------------------------------------------------------------- gravar
+
+    fun salvarLugar(place: Place, onDone: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            store.upsertPlace(place)
+            onDone(place.id)
+        }
+    }
+
+    fun salvarVisita(visit: Visit, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            store.upsertVisit(visit)
+            onDone()
+        }
+    }
+
+    /** Cria o lugar e a primeira visita de uma vez. */
+    fun salvarLugarComVisita(place: Place, visit: Visit, onDone: (String) -> Unit = {}) {
+        viewModelScope.launch {
+            store.upsertPlace(place.copy(wish = false))
+            store.upsertVisit(visit.copy(placeId = place.id))
+            onDone(place.id)
+        }
+    }
+
+    /** Salva uma visita num lugar escolhido pelo nome: cria o lugar se ele nao existir. */
+    fun salvarVisitaNoLugarChamado(
+        nome: String,
+        categoria: String,
+        visit: Visit,
+        onDone: (String) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val id = garantirLugar(nome, categoria)
+            store.upsertVisit(visit.copy(placeId = id))
+            onDone(id)
+        }
+    }
+
+    fun excluirLugar(place: Place, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            store.deletePlace(place)
+            mostrarMensagem("Lugar excluido")
+            onDone()
+        }
+    }
+
+    fun excluirVisita(visit: Visit, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            store.deleteVisit(visit)
+            mostrarMensagem("Visita excluida")
+            onDone()
+        }
+    }
+
+    /** Procura um lugar pelo nome; se nao achar, cria. Devolve o id. */
+    suspend fun garantirLugar(nome: String, categoria: String = "Cafeteria"): String {
+        val chave = chaveDoNome(nome)
+        val existente = store.places.value.firstOrNull { chaveDoNome(it.name) == chave && chave.isNotBlank() }
+        if (existente != null) return existente.id
+        val novo = Place(name = nome, category = categoria)
+        store.upsertPlace(novo)
+        return novo.id
+    }
+
+    // ----------------------------------------------------------------- fotos
+
+    fun importarFoto(uri: Uri, onSaved: (String) -> Unit) {
+        viewModelScope.launch {
+            val nome = store.importPhoto(uri)
+            if (nome != null) onSaved(nome) else mostrarMensagem("Nao consegui salvar essa foto")
+        }
+    }
+
+    fun descartarFoto(nome: String) {
+        viewModelScope.launch { store.deleteOrphanPhoto(nome) }
+    }
+
+    // --------------------------------------------- lugar vindo do Google Maps
+
+    /** Recebe o texto compartilhado pelo Google Maps e deixa um lugar pronto pra salvar. */
+    fun receberCompartilhamento(texto: String?, assunto: String?) {
+        val lugar = MapsShare.parse(texto, assunto) ?: return
+        _lugarCompartilhado.value = lugar
+    }
+
+    fun limparCompartilhamento() {
+        _lugarCompartilhado.value = null
+    }
+
+    // ----------------------------------------------- importar conversa do zap
+
+    fun abrirConversa(uri: Uri) {
+        _importacao.value = ImportState(uri = uri)
+        viewModelScope.launch {
+            val conteudo = WhatsAppImport.readChatText(contexto, uri)
+            if (conteudo.isNullOrBlank()) {
+                _importacao.value = ImportState(
+                    uri = uri,
+                    carregando = false,
+                    erro = "Nao achei a conversa nesse arquivo. Exporte de novo pelo WhatsApp " +
+                        "(Exportar conversa > Incluir midia) e escolha o .zip ou o .txt.",
+                )
+                return@launch
+            }
+
+            val mensagens = WhatsAppImport.parse(conteudo)
+            mensagensDaConversa = mensagens
+
+            if (mensagens.isEmpty()) {
+                _importacao.value = ImportState(
+                    uri = uri,
+                    carregando = false,
+                    erro = "Esse arquivo nao parece uma conversa exportada do WhatsApp.",
+                )
+                return@launch
+            }
+
+            val autor = WhatsAppImport.autorProvavel(mensagens)
+            val candidatos = WhatsAppImport.candidatos(mensagens, autor)
+            _importacao.value = ImportState(
+                uri = uri,
+                autores = WhatsAppImport.autores(mensagens),
+                autor = autor,
+                candidatos = candidatos,
+                selecionados = candidatos.map { it.key }.toSet(),
+                carregando = false,
+            )
+        }
+    }
+
+    fun trocarAutor(autor: String?) {
+        val atual = _importacao.value ?: return
+        val candidatos = WhatsAppImport.candidatos(mensagensDaConversa, autor)
+        _importacao.value = atual.copy(
+            autor = autor,
+            candidatos = candidatos,
+            selecionados = candidatos.map { it.key }.toSet(),
+        )
+    }
+
+    fun alternarCandidato(key: String) {
+        val atual = _importacao.value ?: return
+        val novos = if (key in atual.selecionados) atual.selecionados - key else atual.selecionados + key
+        _importacao.value = atual.copy(selecionados = novos)
+    }
+
+    fun marcarTodos(marcar: Boolean) {
+        val atual = _importacao.value ?: return
+        _importacao.value = atual.copy(
+            selecionados = if (marcar) atual.candidatos.map { it.key }.toSet() else emptySet(),
+        )
+    }
+
+    fun renomearCandidato(key: String, nome: String) {
+        atualizarCandidato(key) { it.copy(place = it.place.copy(name = nome)) }
+    }
+
+    /** Alterna entre "ja fui" e "quero ir" direto na tela de revisao. */
+    fun alternarDesejoCandidato(key: String) {
+        atualizarCandidato(key) { it.copy(place = it.place.copy(wish = !it.place.wish)) }
+    }
+
+    private fun atualizarCandidato(key: String, bloco: (ImportCandidate) -> ImportCandidate) {
+        val atual = _importacao.value ?: return
+        _importacao.value = atual.copy(
+            candidatos = atual.candidatos.map { if (it.key == key) bloco(it) else it },
+        )
+    }
+
+    fun confirmarImportacao(onDone: () -> Unit) {
+        val atual = _importacao.value ?: return
+        val escolhidos = atual.candidatos.filter { it.key in atual.selecionados }
+        if (escolhidos.isEmpty()) {
+            mostrarMensagem("Marque pelo menos um lugar")
+            return
+        }
+
+        _importacao.value = atual.copy(salvando = true)
+        viewModelScope.launch {
+            val fotosSalvas = WhatsAppImport.extrairFotos(
+                context = contexto,
+                uri = atual.uri,
+                desejadas = escolhidos.flatMap { it.attachments }.toSet(),
+                store = store,
+            )
+
+            // Mesmo nome = mesmo lugar: varios posts viram varias visitas do mesmo cafe.
+            val lugaresPorChave = store.places.value
+                .associateBy { chaveDoNome(it.name) }
+                .toMutableMap()
+            val novosLugares = mutableListOf<Place>()
+            val novasVisitas = mutableListOf<Visit>()
+
+            escolhidos.sortedBy { it.visit.visitedAt }.forEach { candidato ->
+                val chave = chaveDoNome(candidato.place.name)
+                val existente = lugaresPorChave[chave].takeIf { chave.isNotBlank() }
+
+                val lugar = when {
+                    existente == null -> candidato.place.also {
+                        if (chave.isNotBlank()) lugaresPorChave[chave] = it
+                        novosLugares.add(it)
+                    }
+                    // Ja conheco o lugar: se eu fui agora, ele sai do "quero ir".
+                    existente.wish && !candidato.place.wish -> existente.copy(wish = false).also {
+                        lugaresPorChave[chave] = it
+                        novosLugares.add(it)
+                    }
+                    else -> existente
+                }
+
+                if (!candidato.place.wish) {
+                    val fotos = candidato.attachments.mapNotNull { fotosSalvas[it] }
+                    novasVisitas.add(candidato.visit.copy(placeId = lugar.id, photos = fotos))
+                }
+            }
+
+            store.upsertAll(novosLugares, novasVisitas)
+
+            val querIr = escolhidos.count { it.place.wish }
+            _importacao.value = null
+            mensagensDaConversa = emptyList()
+            mostrarMensagem(
+                buildString {
+                    append("${novasVisitas.size} visita(s) importada(s)")
+                    if (querIr > 0) append(" e $querIr na lista Quero ir")
+                }
+            )
+            onDone()
+        }
+    }
+
+    fun cancelarImportacao() {
+        _importacao.value = null
+        mensagensDaConversa = emptyList()
+    }
+
+    // --------------------------------------------------------------- backup
+
+    fun exportarBackup(onReady: (File) -> Unit) {
+        viewModelScope.launch {
+            val file = store.exportBackup()
+            if (file != null) onReady(file) else mostrarMensagem("Nao consegui gerar o backup")
+        }
+    }
+
+    fun importarBackup(uri: Uri) {
+        viewModelScope.launch {
+            val total = store.importBackup(uri)
+            mostrarMensagem(if (total > 0) "$total lugar(es) importado(s)" else "Nada novo nesse arquivo")
+        }
+    }
+}
