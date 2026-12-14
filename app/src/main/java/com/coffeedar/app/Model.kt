@@ -10,7 +10,7 @@ import java.util.UUID
 enum class Verdict(val label: String, val emoji: String) {
     VOLTARIA("Voltaria", "💚"),
     TALVEZ("Talvez", "💛"),
-    NAO_VOLTARIA("Nao voltaria", "❤️");
+    NAO_VOLTARIA("Não voltaria", "❤️");
 
     companion object {
         fun from(name: String?): Verdict = entries.firstOrNull { it.name == name } ?: TALVEZ
@@ -158,3 +158,35 @@ private val longFormat = SimpleDateFormat("dd 'de' MMMM 'de' yyyy", Locale("pt",
 fun Long.asShortDate(): String = dayFormat.format(Date(this))
 
 fun Long.asLongDate(): String = longFormat.format(Date(this))
+
+private val mesFormat = SimpleDateFormat("MMMM yyyy", Locale("pt", "BR"))
+private val diaFormat = SimpleDateFormat("dd", Locale("pt", "BR"))
+private val diaMesFormat = SimpleDateFormat("dd/MM", Locale("pt", "BR"))
+private val semanaFormat = SimpleDateFormat("EEE", Locale("pt", "BR"))
+private val seloFormat = SimpleDateFormat("dd MMM yyyy", Locale("pt", "BR"))
+
+/** "dezembro 2026" — o cabecalho de mes do diario. */
+fun Long.asMes(): String = mesFormat.format(Date(this))
+
+fun Long.asDia(): String = diaFormat.format(Date(this))
+
+fun Long.asDiaMes(): String = diaMesFormat.format(Date(this))
+
+fun Long.asDiaDaSemana(): String = semanaFormat.format(Date(this)).replace(".", "")
+
+/** "12 dez 2026" — o selo de data em cima da foto. */
+fun Long.asSelo(): String = seloFormat.format(Date(this)).replace(".", "")
+
+/** "há 3 dias", "há 2 meses"... */
+fun Long.haQuantoTempo(agora: Long = System.currentTimeMillis()): String {
+    val dias = ((agora - this) / 86_400_000L).coerceAtLeast(0L)
+    return when {
+        dias == 0L -> "hoje"
+        dias == 1L -> "ontem"
+        dias < 30 -> "há $dias dias"
+        dias < 60 -> "há 1 mês"
+        dias < 365 -> "há ${dias / 30} meses"
+        dias < 730 -> "há 1 ano"
+        else -> "há ${dias / 365} anos"
+    }
+}

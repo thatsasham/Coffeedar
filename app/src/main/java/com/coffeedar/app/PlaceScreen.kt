@@ -3,7 +3,7 @@ package com.coffeedar.app
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,32 +17,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,12 +45,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** A pagina do lugar: a capa, as infos dele, a galeria e todas as visitas. */
 @Composable
 fun PlaceScreen(
     viewModel: CoffeedarViewModel,
@@ -67,19 +59,19 @@ fun PlaceScreen(
     onVoltar: () -> Unit,
     onEditarLugar: () -> Unit,
     onNovaVisita: () -> Unit,
-    onEditarVisita: (Visit) -> Unit,
     onAbrirLog: (Visit) -> Unit,
 ) {
     val context = LocalContext.current
     val todos by viewModel.lugares.collectAsStateWithLifecycle()
     val lugar = remember(todos, placeId) { todos.firstOrNull { it.place.id == placeId } }
     var confirmarExclusao by remember { mutableStateOf(false) }
+    var menuAberto by remember { mutableStateOf(false) }
     var fotosAbertas by remember { mutableStateOf<Visualizacao?>(null) }
     var abertasPelaGaleria by remember { mutableStateOf(false) }
 
     if (lugar == null) {
         LaunchedEffect(Unit) { onVoltar() }
-        Box(modifier = Modifier.fillMaxSize())
+        Box(modifier = Modifier.fillMaxSize().background(Cores.Fundo))
         return
     }
 
@@ -88,64 +80,70 @@ fun PlaceScreen(
     val galeria = remember(lugar) {
         lugar.visits.sortedByDescending { it.visitedAt }.flatMap { fotosDoLog(it, lugar.place) }
     }
+    val total = lugar.visitCount
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(place.name.ifBlank { "Sem nome" }) },
-                navigationIcon = {
-                    IconButton(onClick = onVoltar) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { compartilhar(context, lugar, viewModel.store) }) {
-                        Icon(Icons.Filled.Share, contentDescription = "Compartilhar")
-                    }
-                    IconButton(onClick = onEditarLugar) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Editar lugar")
-                    }
-                    IconButton(onClick = { confirmarExclusao = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Excluir lugar")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNovaVisita,
-                icon = {
-                    Icon(
-                        if (lugar.visitCount == 0) Icons.Filled.Check else Icons.Filled.Edit,
-                        contentDescription = null,
-                    )
-                },
-                text = { Text(if (lugar.visitCount == 0) "Ja fui aqui" else "Nova visita") },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Cores.Fundo),
+    ) {
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item {
+            BotaoDeIcone(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onVoltar)
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "Editar",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = Cores.Verde,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Cores.Cartao)
+                    .clickable(onClick = onEditarLugar)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box {
+                BotaoDeIcone(Icons.Filled.MoreVert, "Mais", onClick = { menuAberto = true })
+                DropdownMenu(expanded = menuAberto, onDismissRequest = { menuAberto = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Compartilhar") },
+                        leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                        onClick = {
+                            menuAberto = false
+                            compartilhar(context, lugar, viewModel.store)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Excluir lugar") },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        onClick = {
+                            menuAberto = false
+                            confirmarExclusao = true
+                        },
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        ) {
+            item(key = "topo") {
                 Column {
                     val capa = lugar.capa
                     if (capa != null) {
-                        AsyncImage(
-                            model = viewModel.store.photoFile(capa),
-                            contentDescription = "Capa de ${place.name}",
-                            contentScale = ContentScale.Crop,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(180.dp)
+                                .height(240.dp)
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .background(Cores.Interno)
                                 .clickable {
                                     abertasPelaGaleria = true
                                     fotosAbertas = Visualizacao(
@@ -153,98 +151,159 @@ fun PlaceScreen(
                                         inicio = galeria.indexOfFirst { it.arquivo == capa }.coerceAtLeast(0),
                                     )
                                 },
-                        )
-                        Spacer(Modifier.height(10.dp))
+                        ) {
+                            AsyncImage(
+                                model = viewModel.store.photoFile(capa),
+                                contentDescription = "Capa de ${place.name}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            if (galeria.size > 1) {
+                                Text(
+                                    text = "${galeria.size} fotos",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Cores.Texto,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(12.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Cores.Fundo.copy(alpha = 0.78f))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
                     }
 
                     Text(
+                        text = place.name.ifBlank { "Sem nome" },
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = Cores.Texto,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
                         text = buildString {
                             append(place.category)
-                            if (lugar.visitCount > 0) {
-                                append(" · ${lugar.visitCount} ")
-                                append(if (lugar.visitCount == 1) "visita" else "visitas")
+                            when {
+                                total == 1 -> append(" · 1 visita")
+                                total > 1 -> append(" · $total visitas")
+                                place.wish -> append(" · no Quero ir")
                             }
+                            lugar.ultimaVisita?.let { append(" · última ${it.visitedAt.haQuantoTempo()}") }
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Cores.TextoSuave,
                     )
 
-                    if (place.description.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(place.description, style = MaterialTheme.typography.bodyMedium)
-                    }
-
-                    if (place.address.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = place.address,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
                     val nota = lugar.notaMedia
-                    if (nota != null) {
-                        Spacer(Modifier.height(8.dp))
+                    val veredito = lugar.vereditoAtual
+                    if (nota != null || veredito != null) {
+                        Spacer(Modifier.height(14.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            StarRating(rating = Math.round(nota).toInt(), starSize = 20)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = String.format(java.util.Locale.getDefault(), "%.1f", nota),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            lugar.vereditoAtual?.let {
-                                Spacer(Modifier.width(10.dp))
-                                VerdictBadge(it)
+                            if (veredito != null) {
+                                VerdictBadge(veredito)
+                                Spacer(Modifier.width(12.dp))
                             }
-                        }
-                    }
-
-                    if (place.wish && place.wishNote.isNotBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                            if (nota != null) {
+                                StarRating(rating = Math.round(nota).toInt(), starSize = 18)
+                                Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = if (place.recommendedBy.isNotBlank()) {
-                                        "Indicação de ${place.recommendedBy}"
-                                    } else {
-                                        "Por que eu quero ir"
-                                    },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = place.wishNote,
+                                    text = String.format(java.util.Locale.getDefault(), "%.1f", nota),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    color = Cores.TextoSuave,
                                 )
                             }
                         }
                     }
 
-                    if (place.temComoAbrirNoMapa) {
-                        Spacer(Modifier.height(12.dp))
-                        OutlinedButton(onClick = { LocationUtils.openInMaps(context, place) }) {
-                            Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (place.hasLocation) "Abrir no mapa" else "Procurar no mapa")
+                    val temSobre = place.description.isNotBlank() || place.address.isNotBlank()
+                    if (temSobre) {
+                        Spacer(Modifier.height(18.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Cores.Cartao)
+                                .padding(18.dp),
+                        ) {
+                            if (place.description.isNotBlank()) {
+                                Rotulo("Sobre", cor = Cores.Verde)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    place.description,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Cores.TextoCartao,
+                                )
+                            }
+                            if (place.description.isNotBlank() && place.address.isNotBlank()) {
+                                Spacer(Modifier.height(14.dp))
+                            }
+                            if (place.address.isNotBlank()) {
+                                Rotulo("Endereço", cor = Cores.Verde)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    place.address,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Cores.TextoCartao,
+                                )
+                            }
                         }
+                    }
+
+                    if (place.wishNote.isNotBlank() || (place.wish && place.recommendedBy.isNotBlank())) {
+                        Spacer(Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Cores.Cartao)
+                                .padding(18.dp),
+                        ) {
+                            Rotulo(
+                                if (place.recommendedBy.isNotBlank()) {
+                                    "Indicação de ${place.recommendedBy}"
+                                } else {
+                                    "Por que eu quero ir"
+                                },
+                                cor = Cores.Verde,
+                            )
+                            if (place.wishNote.isNotBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    place.wishNote,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = Cores.TextoCartao,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (place.temComoAbrirNoMapa) {
+                            BotaoContorno(
+                                texto = if (place.hasLocation) "Abrir no mapa" else "Procurar no mapa",
+                                onClick = { LocationUtils.openInMaps(context, place) },
+                                icone = Icons.Filled.Map,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        BotaoBege(
+                            texto = if (total == 0) "Já fui aqui" else "Fui de novo",
+                            onClick = onNovaVisita,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
 
                     if (galeria.size > 1) {
-                        Spacer(Modifier.height(20.dp))
-                        Text("Fotos", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(28.dp))
+                        TituloDeSecao("Fotos")
                         Text(
-                            text = "Toque pra abrir. La dentro da pra escolher a capa.",
+                            text = "Toque pra abrir. Lá dentro dá pra escolher a capa.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Cores.TextoSuave,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
                         galeria.indices.chunked(3).forEach { linha ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -258,8 +317,8 @@ fun PlaceScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .aspectRatio(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Cores.Interno)
                                             .clickable {
                                                 abertasPelaGaleria = true
                                                 fotosAbertas = Visualizacao(galeria, indice)
@@ -273,29 +332,17 @@ fun PlaceScreen(
                         }
                     }
 
-                    if (lugar.visitCount > 0) {
-                        Spacer(Modifier.height(20.dp))
-                        Text("Logs", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                    } else {
-                        Spacer(Modifier.height(16.dp))
+                    if (total > 0) {
+                        Spacer(Modifier.height(24.dp))
+                        TituloDeSecao(if (total == 1) "Visita" else "Visitas")
+                        Spacer(Modifier.height(10.dp))
                     }
                 }
             }
 
             items(lugar.visits, key = { it.id }) { visita ->
-                VisitaCard(
-                    visita = visita,
-                    store = viewModel.store,
-                    onAbrir = { onAbrirLog(visita) },
-                    onEditar = { onEditarVisita(visita) },
-                    onExcluir = { viewModel.excluirVisita(visita) },
-                    onAbrirFoto = { indice ->
-                        abertasPelaGaleria = false
-                        fotosAbertas = Visualizacao(fotosDoLog(visita, place), indice)
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
+                VisitaCard(visita = visita, store = viewModel.store, onAbrir = { onAbrirLog(visita) })
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -342,121 +389,73 @@ fun PlaceScreen(
     }
 }
 
+/** Uma visita na pagina do lugar: toca pra abrir o log. */
 @Composable
-private fun VisitaCard(
-    visita: Visit,
-    store: CoffeedarStore,
-    onAbrir: () -> Unit,
-    onEditar: () -> Unit,
-    onExcluir: () -> Unit,
-    onAbrirFoto: (Int) -> Unit,
-) {
-    var confirmar by remember { mutableStateOf(false) }
-
-    Surface(
+private fun VisitaCard(visita: Visit, store: CoffeedarStore, onAbrir: () -> Unit) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onAbrir),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp,
+            .clip(RoundedCornerShape(16.dp))
+            .background(Cores.Cartao)
+            .clickable(onClick = onAbrir)
+            .padding(10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(RoundedCornerShape(12.dp)),
+        ) {
+            Montagem(visita.photos, store, Modifier.fillMaxSize(), icone = 22)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = visita.visitedAt.asLongDate(),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = visita.visitedAt.asSelo(),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Cores.Texto,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onEditar, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Filled.Edit,
-                        contentDescription = "Editar visita",
-                        modifier = Modifier.size(17.dp),
-                        tint = MaterialTheme.colorScheme.outline,
-                    )
-                }
-                IconButton(onClick = { confirmar = true }, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = "Excluir visita",
-                        modifier = Modifier.size(17.dp),
-                        tint = MaterialTheme.colorScheme.outline,
-                    )
-                }
+                PontoDoVeredito(visita.verdictEnum, tamanho = 9)
             }
-
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (visita.rating > 0) {
-                    StarRating(rating = visita.rating, starSize = 16)
-                    Spacer(Modifier.width(8.dp))
-                }
-                VerdictBadge(visita.verdictEnum)
-                if (visita.price.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = visita.price,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (visita.ordered.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Pedi: ${visita.ordered}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-
-            if (visita.notes.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(visita.notes, style = MaterialTheme.typography.bodyMedium)
-            }
-
-            if (visita.photos.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    visita.photos.forEachIndexed { indice, nome ->
-                        AsyncImage(
-                            model = store.photoFile(nome),
-                            contentDescription = "Foto da visita",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .height(170.dp)
-                                .width(if (visita.photos.size == 1) 260.dp else 190.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { onAbrirFoto(indice) },
+            if (visita.rating > 0 || visita.price.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (visita.rating > 0) {
+                        StarRating(rating = visita.rating, starSize = 13)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (visita.price.isNotBlank()) {
+                        Text(
+                            text = visita.price,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Cores.TextoSuave,
                         )
                     }
                 }
             }
+            if (visita.ordered.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = visita.ordered,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Cores.Texto,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (visita.notes.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = visita.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Cores.TextoSuave,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-    }
-
-    if (confirmar) {
-        AlertDialog(
-            onDismissRequest = { confirmar = false },
-            title = { Text("Excluir essa visita?") },
-            text = { Text("As fotos dela tambem serao apagadas. O lugar continua na lista.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmar = false
-                    onExcluir()
-                }) { Text("Excluir") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmar = false }) { Text("Cancelar") }
-            },
-        )
     }
 }
 

@@ -1,8 +1,8 @@
 package com.coffeedar.app
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,29 +14,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,9 +49,9 @@ import coil.compose.AsyncImage
 
 /**
  * A pagina de um log: as fotos, o que eu pedi e o que eu achei, so pra ler.
- * Daqui da pra ir pro lugar, editar, excluir ou juntar com outro log.
+ * Daqui da pra ir pro lugar, registrar outra ida, editar, excluir ou juntar com outro log.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LogScreen(
     viewModel: CoffeedarViewModel,
@@ -64,6 +59,7 @@ fun LogScreen(
     onVoltar: () -> Unit,
     onEditar: () -> Unit,
     onAbrirLugar: (Place) -> Unit,
+    onFuiDeNovo: (Place) -> Unit,
 ) {
     val todos by viewModel.lugares.collectAsStateWithLifecycle()
     val lugar = remember(todos, visitId) { todos.firstOrNull { l -> l.visits.any { it.id == visitId } } }
@@ -77,169 +73,203 @@ fun LogScreen(
 
     if (lugar == null || visita == null) {
         LaunchedEffect(Unit) { onVoltar() }
-        Box(modifier = Modifier.fillMaxSize())
+        Box(modifier = Modifier.fillMaxSize().background(Cores.Fundo))
         return
     }
 
     val place = lugar.place
     val outrosLogs = lugar.visits.filter { it.id != visita.id }.sortedByDescending { it.visitedAt }
+    // "2a visita": a posicao desse log na ordem em que as idas aconteceram.
+    val qualVisita = lugar.visits.sortedBy { it.visitedAt }.indexOfFirst { it.id == visita.id } + 1
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(visita.visitedAt.asLongDate()) },
-                navigationIcon = {
-                    IconButton(onClick = onVoltar) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onEditar) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Editar log")
-                    }
-                    IconButton(onClick = { menuAberto = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Mais")
-                    }
-                    DropdownMenu(expanded = menuAberto, onDismissRequest = { menuAberto = false }) {
-                        if (outrosLogs.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text("Juntar com outro log") },
-                                onClick = {
-                                    menuAberto = false
-                                    escolhendoParaJuntar = true
-                                },
-                            )
-                        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Cores.Fundo),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BotaoDeIcone(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", onClick = onVoltar)
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "Editar",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = Cores.Verde,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Cores.Cartao)
+                    .clickable(onClick = onEditar)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box {
+                BotaoDeIcone(Icons.Filled.MoreVert, "Mais", onClick = { menuAberto = true })
+                DropdownMenu(expanded = menuAberto, onDismissRequest = { menuAberto = false }) {
+                    if (outrosLogs.isNotEmpty()) {
                         DropdownMenuItem(
-                            text = { Text("Excluir log") },
-                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                            text = { Text("Juntar com outro log") },
                             onClick = {
                                 menuAberto = false
-                                confirmarExclusao = true
+                                escolhendoParaJuntar = true
                             },
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { innerPadding ->
+                    DropdownMenuItem(
+                        text = { Text("Excluir log") },
+                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                        onClick = {
+                            menuAberto = false
+                            confirmarExclusao = true
+                        },
+                    )
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
         ) {
-            // Fotos: uma grande, ou varias numa fileira. Tocar abre em tela cheia.
-            if (visita.photos.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    visita.photos.forEachIndexed { indice, foto ->
+            // As fotos: desliza de lado; tocar abre em tela cheia. O selo da data fica por cima.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (visita.photos.isEmpty()) 150.dp else 300.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Cores.Interno),
+            ) {
+                if (visita.photos.isEmpty()) {
+                    SemFoto(Modifier.fillMaxSize(), icone = 40)
+                } else {
+                    val pager = rememberPagerState(pageCount = { visita.photos.size })
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { pagina ->
                         AsyncImage(
-                            model = viewModel.store.photoFile(foto),
-                            contentDescription = "Foto ${indice + 1}",
+                            model = viewModel.store.photoFile(visita.photos[pagina]),
+                            contentDescription = "Foto ${pagina + 1}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .height(300.dp)
-                                .width(if (visita.photos.size == 1) 328.dp else 240.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .fillMaxSize()
                                 .clickable {
-                                    fotosAbertas = Visualizacao(fotosDoLog(visita, place), indice)
+                                    fotosAbertas = Visualizacao(fotosDoLog(visita, place), pagina)
                                 },
                         )
                     }
+                    if (visita.photos.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 12.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Cores.Fundo.copy(alpha = 0.6f))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            visita.photos.indices.forEach { indice ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (indice == pager.currentPage) Cores.Texto
+                                            else Cores.Texto.copy(alpha = 0.35f)
+                                        ),
+                                )
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = visita.visitedAt.asSelo(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Cores.Texto,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Cores.Fundo.copy(alpha = 0.78f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
             }
 
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                // O lugar: toca pra ir pra pagina dele.
-                Surface(
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = place.name.ifBlank { "Sem nome" },
+                style = MaterialTheme.typography.headlineLarge,
+                color = Cores.Texto,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onAbrirLugar(place) },
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${place.category} · ${qualVisita}ª visita",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Cores.TextoSuave,
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                VerdictBadge(visita.verdictEnum)
+                if (visita.rating > 0) {
+                    Spacer(Modifier.width(12.dp))
+                    StarRating(rating = visita.rating, starSize = 18)
+                }
+                if (visita.price.isNotBlank()) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = visita.price,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Cores.TextoSuave,
+                    )
+                }
+            }
+
+            if (visita.ordered.isNotBlank() || visita.notes.isNotBlank()) {
+                Spacer(Modifier.height(18.dp))
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onAbrirLugar(place) },
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Cores.Cartao)
+                        .padding(18.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Filled.LocationOn, contentDescription = null)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = place.name.ifBlank { "Sem nome" },
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = buildString {
-                                    append(place.category)
-                                    append(" · ${lugar.visitCount} ")
-                                    append(if (lugar.visitCount == 1) "visita" else "visitas")
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Abrir o lugar",
+                    if (visita.ordered.isNotBlank()) {
+                        Rotulo("Pedido", cor = Cores.Verde)
+                        Spacer(Modifier.height(6.dp))
+                        Text(visita.ordered, style = MaterialTheme.typography.bodyLarge, color = Cores.Texto)
+                    }
+                    if (visita.ordered.isNotBlank() && visita.notes.isNotBlank()) {
+                        Spacer(Modifier.height(14.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Cores.Fio),
                         )
+                        Spacer(Modifier.height(14.dp))
+                    }
+                    if (visita.notes.isNotBlank()) {
+                        Rotulo("Anotação", cor = Cores.Verde)
+                        Spacer(Modifier.height(6.dp))
+                        Text(visita.notes, style = MaterialTheme.typography.bodyLarge, color = Cores.TextoCartao)
                     }
                 }
-
-                Spacer(Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    VerdictBadge(visita.verdictEnum)
-                    if (visita.rating > 0) {
-                        Spacer(Modifier.width(10.dp))
-                        StarRating(rating = visita.rating, starSize = 18)
-                    }
-                    if (visita.price.isNotBlank()) {
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = visita.price,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                if (visita.ordered.isNotBlank()) {
-                    Spacer(Modifier.height(18.dp))
-                    Text(
-                        text = "O que eu pedi",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(visita.ordered, style = MaterialTheme.typography.bodyLarge)
-                }
-
-                if (visita.notes.isNotBlank()) {
-                    Spacer(Modifier.height(18.dp))
-                    Text(
-                        text = "O que eu achei",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(visita.notes, style = MaterialTheme.typography.bodyLarge)
-                }
-
-                Spacer(Modifier.height(40.dp))
             }
+
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BotaoContorno("Ver lugar", onClick = { onAbrirLugar(place) }, modifier = Modifier.weight(1f))
+                BotaoBege("Fui de novo", onClick = { onFuiDeNovo(place) }, modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(32.dp))
         }
     }
 

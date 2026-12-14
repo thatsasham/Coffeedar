@@ -1,73 +1,114 @@
 package com.coffeedar.app
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-private val Cafe = Color(0xFF6F4E37)
-private val CafeClaro = Color(0xFFB08968)
-private val Creme = Color(0xFFFAF3E9)
-private val Caramelo = Color(0xFFC98B2E)
+/** A paleta "verde garrafa" do mockup. O app e escuro, sempre. */
+object Cores {
+    val Fundo = Color(0xFF15110D)
+    val Cartao = Color(0xFF211A14)
+    val Interno = Color(0xFF2B221A)
+    val Barra = Color(0xFF1A1410)
+    val Texto = Color(0xFFF3E9DC)
+    val TextoSuave = Color(0xFFB3A391)
+    val TextoCartao = Color(0xFFD9CBBB)
+    val Verde = Color(0xFF8FA392)
+    val VerdeBorda = Color(0xFF5F7562)
+    val Fio = Color(0xFF34413A)
+    val Bege = Color(0xFFC4A387)
+    val SobreBege = Color(0xFF16120E)
+    val Terracota = Color(0xFFC98B78)
+}
 
-private val LightColors = lightColorScheme(
-    primary = Cafe,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEADBC8),
-    onPrimaryContainer = Color(0xFF3B2A1D),
-    secondary = Caramelo,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF6E4C4),
-    onSecondaryContainer = Color(0xFF4A3410),
-    background = Creme,
-    onBackground = Color(0xFF241A12),
-    surface = Color(0xFFFFFBF5),
-    onSurface = Color(0xFF241A12),
-    surfaceVariant = Color(0xFFEFE2D3),
-    onSurfaceVariant = Color(0xFF52443A),
-    outline = Color(0xFFB0A093),
+fun corDoVeredito(verdict: Verdict): Color = when (verdict) {
+    Verdict.VOLTARIA -> Cores.Verde
+    Verdict.TALVEZ -> Cores.Bege
+    Verdict.NAO_VOLTARIA -> Cores.Terracota
+}
+
+val SpaceGrotesk = FontFamily(
+    Font(R.font.space_grotesk_medium, FontWeight.Medium),
+    Font(R.font.space_grotesk_semibold, FontWeight.SemiBold),
+    Font(R.font.space_grotesk_bold, FontWeight.Bold),
 )
 
-private val DarkColors = darkColorScheme(
-    primary = CafeClaro,
-    onPrimary = Color(0xFF33210F),
-    primaryContainer = Color(0xFF52381F),
-    onPrimaryContainer = Color(0xFFF2DEC9),
-    secondary = Color(0xFFE0B872),
-    onSecondary = Color(0xFF3F2E0A),
-    secondaryContainer = Color(0xFF5A4416),
-    onSecondaryContainer = Color(0xFFFBE3B8),
-    background = Color(0xFF17120E),
-    onBackground = Color(0xFFEDE0D4),
-    surface = Color(0xFF1F1813),
-    onSurface = Color(0xFFEDE0D4),
-    surfaceVariant = Color(0xFF3B302A),
-    onSurfaceVariant = Color(0xFFD6C6B8),
-    outline = Color(0xFF8A7A6D),
+val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
 )
 
-private val CoffeedarTypography = Typography(
-    headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold),
-    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 21.sp),
-    labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+private val Esquema = darkColorScheme(
+    primary = Cores.Verde,
+    onPrimary = Cores.SobreBege,
+    primaryContainer = Cores.Bege,
+    onPrimaryContainer = Cores.SobreBege,
+    secondary = Cores.Bege,
+    onSecondary = Cores.SobreBege,
+    secondaryContainer = Cores.Fio,
+    onSecondaryContainer = Cores.Texto,
+    tertiary = Cores.Verde,
+    onTertiary = Cores.SobreBege,
+    tertiaryContainer = Cores.Fio,
+    onTertiaryContainer = Cores.Texto,
+    background = Cores.Fundo,
+    onBackground = Cores.Texto,
+    surface = Cores.Cartao,
+    onSurface = Cores.Texto,
+    surfaceVariant = Cores.Interno,
+    onSurfaceVariant = Cores.TextoSuave,
+    surfaceTint = Cores.Cartao,
+    surfaceContainerLowest = Cores.Fundo,
+    surfaceContainerLow = Cores.Cartao,
+    surfaceContainer = Cores.Cartao,
+    surfaceContainerHigh = Cores.Interno,
+    surfaceContainerHighest = Cores.Interno,
+    inverseSurface = Cores.Texto,
+    inverseOnSurface = Cores.SobreBege,
+    inversePrimary = Cores.VerdeBorda,
+    outline = Cores.VerdeBorda,
+    outlineVariant = Cores.Fio,
+    error = Cores.Terracota,
+    onError = Cores.SobreBege,
+)
+
+private fun titulo(tamanho: Int, peso: FontWeight = FontWeight.SemiBold, altura: Int = tamanho + 6) =
+    TextStyle(fontFamily = SpaceGrotesk, fontWeight = peso, fontSize = tamanho.sp, lineHeight = altura.sp)
+
+private fun corpo(tamanho: Int, peso: FontWeight = FontWeight.Normal, altura: Int = tamanho + 6) =
+    TextStyle(fontFamily = Inter, fontWeight = peso, fontSize = tamanho.sp, lineHeight = altura.sp)
+
+private val Tipografia = Typography(
+    displayLarge = titulo(40, FontWeight.Bold),
+    displayMedium = titulo(34, FontWeight.Bold),
+    displaySmall = titulo(30, FontWeight.Bold),
+    headlineLarge = titulo(30, FontWeight.Bold),
+    headlineMedium = titulo(26, FontWeight.Bold),
+    headlineSmall = titulo(24, FontWeight.Bold),
+    titleLarge = titulo(20),
+    titleMedium = titulo(17),
+    titleSmall = titulo(15, FontWeight.Medium),
+    bodyLarge = corpo(16, altura = 24),
+    bodyMedium = corpo(14, altura = 20),
+    bodySmall = corpo(12, altura = 17),
+    labelLarge = corpo(14, FontWeight.Medium),
+    labelMedium = corpo(12, FontWeight.Medium),
+    labelSmall = corpo(11, FontWeight.Medium),
 )
 
 @Composable
-fun CoffeedarTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit,
-) {
+fun CoffeedarTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = CoffeedarTypography,
+        colorScheme = Esquema,
+        typography = Tipografia,
         content = content,
     )
 }

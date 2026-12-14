@@ -14,22 +14,26 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
-enum class Aba(val label: String) {
-    DIARIO("Diário"),
-    LUGARES("Lugares"),
-    QUERO_IR("Quero ir"),
+/** Como a aba Lugares esta ordenada. */
+enum class OrdemLugares(val label: String) {
+    RECENTES("Recentes"),
+    MAIS_VISITADOS("Mais visitados"),
+    A_Z("A a Z"),
 }
 
 enum class VerdictFilter(val label: String) {
     TODOS("Todos"),
     VOLTARIA("Voltaria"),
     TALVEZ("Talvez"),
-    NAO_VOLTARIA("Nao voltaria"),
+    NAO_VOLTARIA("Não voltaria"),
 }
 
 data class UiState(
     val query: String = "",
-    val aba: Aba = Aba.DIARIO,
+    val diarioEmGrade: Boolean = true,
+    val ordem: OrdemLugares = OrdemLugares.RECENTES,
+    /** O lugar do "Quero ir" que o sorteio escolheu. */
+    val sorteado: String? = null,
     val filter: VerdictFilter = VerdictFilter.TODOS,
     val mensagem: String? = null,
 )
@@ -51,7 +55,15 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
 
     val store = CoffeedarStore(app)
 
-    private val _ui = MutableStateFlow(UiState())
+    private val preferencias = app.getSharedPreferences("coffeedar", Context.MODE_PRIVATE)
+
+    private val _ui = MutableStateFlow(
+        UiState(
+            diarioEmGrade = preferencias.getBoolean("diarioEmGrade", true),
+            ordem = OrdemLugares.entries.firstOrNull { it.name == preferencias.getString("ordemLugares", null) }
+                ?: OrdemLugares.RECENTES,
+        )
+    )
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
     private val _importacao = MutableStateFlow<ImportState?>(null)
@@ -99,29 +111,49 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
             }
             .sortedByDescending { it.visit.visitedAt }
 
-    /** O que aparece na lista: filtra pela aba, pela busca e pelo veredito. */
-    fun listaVisivel(todos: List<PlaceWithVisits>, state: UiState): List<PlaceWithVisits> {
-        val daAba = when (state.aba) {
-            Aba.DIARIO, Aba.LUGARES -> todos.filter { it.visitCount > 0 || !it.place.wish }
-            Aba.QUERO_IR -> todos.filter { it.place.wish && it.visitCount == 0 }
+    /** Lugares onde eu ja fui (ou que nao sao so um desejo), na ordem escolhida. */
+    fun lugaresVisitados(todos: List<PlaceWithVisits>, ordem: OrdemLugares, busca: String): List<PlaceWithVisits> {
+        val lista = todos.filter { it.visitCount > 0 || !it.place.wish }.filter { it.matches(busca) }
+        return when (ordem) {
+            OrdemLugares.RECENTES -> lista.sortedByDescending { it.ultimaVisita?.visitedAt ?: it.place.createdAt }
+            OrdemLugares.MAIS_VISITADOS -> lista.sortedWith(
+                compareByDescending<PlaceWithVisits> { it.visitCount }
+                    .thenByDescending { it.ultimaVisita?.visitedAt ?: it.place.createdAt }
+            )
+            OrdemLugares.A_Z -> lista.sortedBy { chaveDoNome(it.place.name).ifBlank { "zzzz" } }
         }
-        return daAba
-            .filter { it.matches(state.query) }
-            .filter { lugar ->
-                when (state.filter) {
-                    VerdictFilter.TODOS -> true
-                    VerdictFilter.VOLTARIA -> lugar.vereditoAtual == Verdict.VOLTARIA
-                    VerdictFilter.TALVEZ -> lugar.vereditoAtual == Verdict.TALVEZ
-                    VerdictFilter.NAO_VOLTARIA -> lugar.vereditoAtual == Verdict.NAO_VOLTARIA
-                }
+    }
+
+    /** A lista "Quero ir": lugares marcados e ainda sem nenhuma visita. */
+    fun queroIr(todos: List<PlaceWithVisits>, busca: String = ""): List<PlaceWithVisits> =
+        todos.filter { it.place.wish && it.visitCount == 0 }
+            .filter { it.matches(busca) }
+            .sortedByDescending { it.place.createdAt }
+
+    /**
+     * Sorteia um lugar do Quero ir. Os mais antigos na lista pesam mais,
+     * e nunca repete o que acabou de sair (se houver outro).
+     */
+    fun sortear() {
+        val candidatos = queroIr(lugares.value).map { it.place }
+        if (candidatos.isEmpty()) {
+            _ui.value = _ui.value.copy(sorteado = null)
+            return
+        }
+        val atual = _ui.value.sorteado
+        val opcoes = candidatos.filter { it.id != atual }.ifEmpty { candidatos }
+        val agora = System.currentTimeMillis()
+        val pesos = opcoes.map { 1.0 + ((agora - it.createdAt).coerceAtLeast(0L) / 86_400_000.0) / 14.0 }
+        var alvo = Math.random() * pesos.sum()
+        var escolhido = opcoes.last()
+        for (i in opcoes.indices) {
+            alvo -= pesos[i]
+            if (alvo <= 0) {
+                escolhido = opcoes[i]
+                break
             }
-            .sortedByDescending { lugar ->
-                if (state.aba != Aba.QUERO_IR) {
-                    lugar.ultimaVisita?.visitedAt ?: lugar.place.createdAt
-                } else {
-                    lugar.place.createdAt
-                }
-            }
+        }
+        _ui.value = _ui.value.copy(sorteado = escolhido.id)
     }
 
     /** Lugares que ja existem, pra escolher na hora de registrar uma visita. */
@@ -133,8 +165,14 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
         _ui.value = _ui.value.copy(query = value)
     }
 
-    fun onAbaChange(aba: Aba) {
-        _ui.value = _ui.value.copy(aba = aba, filter = VerdictFilter.TODOS)
+    fun onModoDoDiario(emGrade: Boolean) {
+        preferencias.edit().putBoolean("diarioEmGrade", emGrade).apply()
+        _ui.value = _ui.value.copy(diarioEmGrade = emGrade)
+    }
+
+    fun onOrdemChange(ordem: OrdemLugares) {
+        preferencias.edit().putString("ordemLugares", ordem.name).apply()
+        _ui.value = _ui.value.copy(ordem = ordem)
     }
 
     fun onFilterChange(value: VerdictFilter) {

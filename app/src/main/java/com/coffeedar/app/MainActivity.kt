@@ -90,9 +90,9 @@ fun CoffeedarApp(
 
     NavHost(navController = navController, startDestination = Rotas.LISTA) {
         composable(Rotas.LISTA) {
-            ListScreen(
+            MainScreen(
                 viewModel = viewModel,
-                onNovaVisita = { navController.navigate(Rotas.editarVisita()) },
+                onNovaVisita = { placeId -> navController.navigate(Rotas.editarVisita(placeId = placeId)) },
                 onNovoDesejo = { navController.navigate(Rotas.editarLugar(id = null, wish = true)) },
                 onAbrirLugar = { lugar -> navController.navigate(Rotas.lugar(lugar.id)) },
                 onAbrirLog = { visita -> navController.navigate(Rotas.log(visita.id)) },
@@ -119,9 +119,6 @@ fun CoffeedarApp(
                 onEditarLugar = { navController.navigate(Rotas.editarLugar(id = id)) },
                 onNovaVisita = { navController.navigate(Rotas.editarVisita(placeId = id)) },
                 onAbrirLog = { visita -> navController.navigate(Rotas.log(visita.id)) },
-                onEditarVisita = { visita ->
-                    navController.navigate(Rotas.editarVisita(placeId = id, visitId = visita.id))
-                },
             )
         }
 
@@ -136,6 +133,7 @@ fun CoffeedarApp(
                 onVoltar = { voltar(navController) },
                 onEditar = { navController.navigate(Rotas.editarVisita(visitId = id)) },
                 onAbrirLugar = { lugar -> navController.navigate(Rotas.lugar(lugar.id)) },
+                onFuiDeNovo = { lugar -> navController.navigate(Rotas.editarVisita(placeId = lugar.id)) },
             )
         }
 

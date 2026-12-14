@@ -12,8 +12,8 @@ android {
         applicationId = "com.coffeedar.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.7"
+        versionCode = 9
+        versionName = "2.0"
     }
 
     // Chave propria, guardada como segredo no GitHub (COFFEEDAR_KEYSTORE).

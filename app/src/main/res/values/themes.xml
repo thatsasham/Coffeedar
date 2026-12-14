@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Coffeedar" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Coffeedar" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:statusBarColor">@color/fundo</item>
+        <item name="android:navigationBarColor">@color/barra</item>
+    </style>
+    <color name="fundo">#15110D</color>
+    <color name="barra">#1A1410</color>
 </resources>

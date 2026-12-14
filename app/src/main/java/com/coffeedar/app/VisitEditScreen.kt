@@ -279,7 +279,7 @@ fun VisitEditScreen(
                     FilterChip(
                         selected = rascunho.verdictEnum == opcao,
                         onClick = { rascunho = rascunho.copy(verdict = opcao.name) },
-                        label = { Text("${opcao.emoji} ${opcao.label}") },
+                        label = { Text(opcao.label) },
                     )
                 }
             }
