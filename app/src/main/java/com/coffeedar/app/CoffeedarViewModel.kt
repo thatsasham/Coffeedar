@@ -88,7 +88,16 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init {
-        viewModelScope.launch { store.load() }
+        viewModelScope.launch {
+            store.load()
+            // Primeira vez com tags: cria o catalogo e da o palpite nos logs que ja existem.
+            if (!store.loadTags()) {
+                store.setTags(Tags.PADRAO)
+                store.mudarVisitas { visita ->
+                    if (visita.tags.isEmpty()) visita.copy(tags = Tags.sugerirPara(visita, Tags.PADRAO)) else visita
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------- consultas
@@ -181,6 +190,68 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
 
     fun mostrarMensagem(texto: String?) {
         _ui.value = _ui.value.copy(mensagem = texto)
+    }
+
+    // ------------------------------------------------------------------ tags
+
+    val tags: StateFlow<List<String>> get() = store.tags
+
+    /** Cria a tag (se ainda nao existir) e devolve o nome que ficou valendo. */
+    fun criarTag(nome: String, onDone: (String) -> Unit = {}) {
+        val limpo = nome.trim().replace(Regex("\\s+"), " ")
+        if (limpo.isBlank()) return
+        viewModelScope.launch {
+            val existente = store.tags.value.firstOrNull { Tags.mesma(it, limpo) }
+            if (existente == null) store.setTags(store.tags.value + limpo)
+            onDone(existente ?: limpo)
+        }
+    }
+
+    /** Renomeia. Se o nome novo ja for de outra tag, as duas viram uma so. */
+    fun renomearTag(antiga: String, nova: String) {
+        val limpo = nova.trim().replace(Regex("\\s+"), " ")
+        if (limpo.isBlank() || limpo == antiga) return
+        viewModelScope.launch {
+            val outra = store.tags.value.firstOrNull { it != antiga && Tags.mesma(it, limpo) }
+            val destino = outra ?: limpo
+            val catalogo = if (outra != null) {
+                store.tags.value.filterNot { it == antiga }
+            } else {
+                store.tags.value.map { if (it == antiga) limpo else it }
+            }
+            store.setTags(catalogo)
+            store.mudarVisitas { visita ->
+                if (antiga in visita.tags) {
+                    visita.copy(tags = visita.tags.map { if (it == antiga) destino else it }.distinct())
+                } else {
+                    visita
+                }
+            }
+            mostrarMensagem(if (outra != null) "\"$antiga\" foi juntada com \"$destino\"" else "Tag renomeada")
+        }
+    }
+
+    fun excluirTag(nome: String) {
+        viewModelScope.launch {
+            store.setTags(store.tags.value.filterNot { it == nome })
+            store.mudarVisitas { visita ->
+                if (nome in visita.tags) visita.copy(tags = visita.tags - nome) else visita
+            }
+            mostrarMensagem("Tag \"$nome\" excluída")
+        }
+    }
+
+    /** Da o palpite de tags pros logs que ainda nao tem nenhuma. */
+    fun preencherTags() {
+        viewModelScope.launch {
+            val catalogo = store.tags.value
+            val quantos = store.mudarVisitas { visita ->
+                if (visita.tags.isEmpty()) visita.copy(tags = Tags.sugerirPara(visita, catalogo)) else visita
+            }
+            mostrarMensagem(
+                if (quantos > 0) "$quantos log(s) ganharam tags" else "Nenhum log sem tag pra preencher"
+            )
+        }
     }
 
     // ---------------------------------------------------------------- gravar
@@ -281,6 +352,7 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
                 photos = (primeiro.photos + segundo.photos).distinct(),
                 rating = maxOf(fica.rating, some.rating),
                 price = fica.price.ifBlank { some.price },
+                tags = (primeiro.tags + segundo.tags).distinct(),
                 visitedAt = primeiro.visitedAt,
                 createdAt = minOf(fica.createdAt, some.createdAt),
             )
@@ -493,7 +565,13 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
                     when {
                         // Post novo: vira um log novo.
                         jaRegistrado == null ->
-                            novasVisitas.add(candidato.visit.copy(placeId = lugar.id, photos = fotos))
+                            novasVisitas.add(
+                                candidato.visit.copy(
+                                    placeId = lugar.id,
+                                    photos = fotos,
+                                    tags = Tags.sugerirPara(candidato.visit, store.tags.value),
+                                )
+                            )
                         // Eu ja tenho esse log (veio de um backup sem fotos, por exemplo):
                         // completo as fotos dele e nao encosto no que voce escreveu.
                         jaRegistrado.photos.isEmpty() && fotos.isNotEmpty() -> {

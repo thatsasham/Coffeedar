@@ -25,6 +25,8 @@ import java.util.zip.ZipOutputStream
 data class Backup(
     val places: List<Place> = emptyList(),
     val visits: List<Visit> = emptyList(),
+    /** O catalogo de tags. Nulo = backup de antes das tags existirem. */
+    val tags: List<String>? = null,
 )
 
 /**
@@ -43,6 +45,7 @@ class CoffeedarStore(private val context: Context) {
 
     private val placesFile: File get() = File(context.filesDir, "lugares.json")
     private val visitsFile: File get() = File(context.filesDir, "visitas.json")
+    private val tagsFile: File get() = File(context.filesDir, "tags.json")
 
     val photosDir: File
         get() = File(context.filesDir, "fotos").apply { if (!exists()) mkdirs() }
@@ -52,6 +55,37 @@ class CoffeedarStore(private val context: Context) {
 
     private val _visits = MutableStateFlow<List<Visit>>(emptyList())
     val visits: StateFlow<List<Visit>> = _visits.asStateFlow()
+
+    private val _tags = MutableStateFlow<List<String>>(emptyList())
+    val tags: StateFlow<List<String>> = _tags.asStateFlow()
+
+    /** Le o catalogo de tags. Devolve false se ele ainda nao existe (primeira vez). */
+    suspend fun loadTags(): Boolean = withContext(Dispatchers.IO) {
+        val lidas = runCatching {
+            if (tagsFile.exists()) json.decodeFromString<List<String>>(tagsFile.readText()) else null
+        }.getOrNull()
+        if (lidas != null) _tags.value = lidas
+        lidas != null
+    }
+
+    suspend fun setTags(tags: List<String>) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            _tags.value = tags
+            escreverAtomico(tagsFile, json.encodeToString(tags))
+        }
+    }
+
+    /** Passa todas as visitas por [mudar] e grava so se alguma mudou. Devolve quantas mudaram. */
+    suspend fun mudarVisitas(mudar: (Visit) -> Visit): Int {
+        var mudadas = 0
+        val novas = _visits.value.map { antiga ->
+            val nova = mudar(antiga)
+            if (nova != antiga) mudadas++
+            nova
+        }
+        if (mudadas > 0) gravar(_places.value, novas)
+        return mudadas
+    }
 
     // ------------------------------------------------------------- carregar
 
@@ -243,7 +277,7 @@ class CoffeedarStore(private val context: Context) {
         runCatching {
             val dir = File(context.filesDir, "backups").apply { if (!exists()) mkdirs() }
             val file = File(dir, "coffeedar-backup.zip")
-            val dados = json.encodeToString(Backup(_places.value, _visits.value))
+            val dados = json.encodeToString(Backup(_places.value, _visits.value, _tags.value))
 
             ZipOutputStream(file.outputStream().buffered()).use { zip ->
                 zip.putNextEntry(ZipEntry(NOME_DO_JSON))
@@ -290,7 +324,20 @@ class CoffeedarStore(private val context: Context) {
         val idsLugares = _places.value.map { it.id }.toSet()
         val idsVisitas = _visits.value.map { it.id }.toSet()
         val novosLugares = backup.places.filterNot { it.id in idsLugares }
-        val novasVisitas = backup.visits.filterNot { it.id in idsVisitas }
+        val tagsDoBackup = backup.tags
+        if (tagsDoBackup != null) {
+            // Junta o catalogo do backup com o daqui, sem repetir.
+            val juntas = _tags.value + tagsDoBackup.filter { nova -> _tags.value.none { Tags.mesma(it, nova) } }
+            if (juntas != _tags.value) setTags(juntas)
+        }
+        val novasVisitas = backup.visits.filterNot { it.id in idsVisitas }.map { visita ->
+            // Backup de antes das tags: o app da o palpite pelo texto.
+            if (tagsDoBackup == null && visita.tags.isEmpty()) {
+                visita.copy(tags = Tags.sugerirPara(visita, _tags.value))
+            } else {
+                visita
+            }
+        }
 
         if (novosLugares.isEmpty() && novasVisitas.isEmpty()) return 0
         upsertAll(novosLugares, novasVisitas)

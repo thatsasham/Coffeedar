@@ -63,6 +63,8 @@ data class Visit(
     val verdict: String = "TALVEZ",
     /** Nomes de arquivo dentro de filesDir/fotos. */
     val photos: List<String> = emptyList(),
+    /** Tags do pedido ("Espresso", "Bolo"...), alem do texto livre. */
+    val tags: List<String> = emptyList(),
     val visitedAt: Long = System.currentTimeMillis(),
     val createdAt: Long = System.currentTimeMillis(),
 ) {
@@ -104,7 +106,7 @@ data class PlaceWithVisits(
         val campos = listOf(
             place.name, place.category, place.address, place.recommendedBy,
             place.wishNote, place.description,
-        ) + visits.flatMap { listOf(it.ordered, it.notes) }
+        ) + visits.flatMap { listOf(it.ordered, it.notes) + it.tags }
         return campos.any { it.lowercase(Locale.getDefault()).contains(q) }
     }
 }
@@ -117,7 +119,7 @@ data class Log(
     fun matches(query: String): Boolean {
         if (query.isBlank()) return true
         val q = query.trim().lowercase(Locale.getDefault())
-        return listOf(place.name, place.category, visit.ordered, visit.notes)
+        return (listOf(place.name, place.category, visit.ordered, visit.notes) + visit.tags)
             .any { it.lowercase(Locale.getDefault()).contains(q) }
     }
 }

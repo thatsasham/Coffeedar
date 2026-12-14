@@ -1,5 +1,16 @@
 package com.coffeedar.app
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.BorderStroke
@@ -418,4 +429,104 @@ fun Vazio(
             }
         }
     }
+}
+
+/** As tags de um log, so pra ler. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TagsDoLog(tags: List<String>, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        tags.forEach { tag ->
+            Text(
+                text = tag,
+                style = MaterialTheme.typography.labelMedium,
+                color = Cores.Verde,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Cores.Fio.copy(alpha = 0.55f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+    }
+}
+
+/** Escolher as tags do pedido: toca pra marcar/desmarcar, e "+ Nova" cria outra. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SeletorDeTags(
+    catalogo: List<String>,
+    selecionadas: List<String>,
+    onTrocar: (String) -> Unit,
+    onNova: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Uma tag do log que saiu do catalogo continua aparecendo, pra dar pra desmarcar.
+    val todas = catalogo + selecionadas.filter { it !in catalogo }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        todas.forEach { tag ->
+            Pilula(texto = tag, selecionada = tag in selecionadas, onClick = { onTrocar(tag) })
+        }
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .border(1.dp, Cores.Bege.copy(alpha = 0.6f), RoundedCornerShape(50))
+                .clickable(onClick = onNova)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("+ Nova", style = MaterialTheme.typography.labelMedium, color = Cores.Bege)
+        }
+    }
+}
+
+/** Dialogo de um campo so: criar ou renomear uma tag. */
+@Composable
+fun DialogoDeTag(
+    titulo: String,
+    inicial: String,
+    confirmar: String,
+    onConfirmar: (String) -> Unit,
+    onFechar: () -> Unit,
+    onExcluir: (() -> Unit)? = null,
+    ajuda: String? = null,
+) {
+    var texto by remember { mutableStateOf(inicial) }
+    AlertDialog(
+        onDismissRequest = onFechar,
+        title = { Text(titulo) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = texto,
+                    onValueChange = { texto = it },
+                    singleLine = true,
+                    label = { Text("Nome da tag") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+                if (ajuda != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(ajuda, style = MaterialTheme.typography.bodySmall, color = Cores.TextoSuave)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (texto.isNotBlank()) onConfirmar(texto) }) { Text(confirmar) }
+        },
+        dismissButton = {
+            Row {
+                if (onExcluir != null) {
+                    TextButton(onClick = onExcluir) { Text("Excluir", color = Cores.NaoVoltaria) }
+                }
+                TextButton(onClick = onFechar) { Text("Cancelar") }
+            }
+        },
+    )
 }

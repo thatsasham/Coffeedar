@@ -52,6 +52,7 @@ object Rotas {
     const val LISTA = "lista"
     const val LUGAR = "lugar/{id}"
     const val IMPORTAR = "importar"
+    const val CONFIG = "config"
     const val LOG = "log/{id}"
     const val EDITAR_LUGAR = "lugarEdit?id={id}&wish={wish}"
     const val EDITAR_VISITA = "visita?placeId={placeId}&visitId={visitId}"
@@ -96,6 +97,14 @@ fun CoffeedarApp(
                 onNovoDesejo = { navController.navigate(Rotas.editarLugar(id = null, wish = true)) },
                 onAbrirLugar = { lugar -> navController.navigate(Rotas.lugar(lugar.id)) },
                 onAbrirLog = { visita -> navController.navigate(Rotas.log(visita.id)) },
+                onConfiguracoes = { navController.navigate(Rotas.CONFIG) },
+            )
+        }
+
+        composable(Rotas.CONFIG) {
+            ConfigScreen(
+                viewModel = viewModel,
+                onVoltar = { voltar(navController) },
                 onImportarConversa = { navController.navigate(Rotas.IMPORTAR) },
             )
         }

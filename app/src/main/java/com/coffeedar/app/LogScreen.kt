@@ -232,7 +232,8 @@ fun LogScreen(
                 }
             }
 
-            if (visita.ordered.isNotBlank() || visita.notes.isNotBlank()) {
+            val temPedido = visita.ordered.isNotBlank() || visita.tags.isNotEmpty()
+            if (temPedido || visita.notes.isNotBlank()) {
                 Spacer(Modifier.height(18.dp))
                 Column(
                     modifier = Modifier
@@ -241,12 +242,18 @@ fun LogScreen(
                         .background(Cores.Cartao)
                         .padding(18.dp),
                 ) {
-                    if (visita.ordered.isNotBlank()) {
+                    if (temPedido) {
                         Rotulo("Pedido", cor = Cores.Verde)
-                        Spacer(Modifier.height(6.dp))
-                        Text(visita.ordered, style = MaterialTheme.typography.bodyLarge, color = Cores.Texto)
+                        if (visita.ordered.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(visita.ordered, style = MaterialTheme.typography.bodyLarge, color = Cores.Texto)
+                        }
+                        if (visita.tags.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            TagsDoLog(visita.tags)
+                        }
                     }
-                    if (visita.ordered.isNotBlank() && visita.notes.isNotBlank()) {
+                    if (temPedido && visita.notes.isNotBlank()) {
                         Spacer(Modifier.height(14.dp))
                         Box(
                             modifier = Modifier

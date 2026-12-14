@@ -106,6 +106,8 @@ fun VisitEditScreen(
     var escolhendoLugar by remember { mutableStateOf(false) }
     var mostrarCalendario by remember { mutableStateOf(false) }
     var fotoPendente by remember { mutableStateOf<String?>(null) }
+    val catalogoDeTags by viewModel.tags.collectAsStateWithLifecycle()
+    var criandoTag by remember { mutableStateOf(false) }
     val escopo = rememberCoroutineScope()
     var localAqui by remember { mutableStateOf<LocalAtual?>(null) }
     var buscandoLocal by remember { mutableStateOf(false) }
@@ -157,6 +159,10 @@ fun VisitEditScreen(
     }
 
     fun salvar() {
+        // Log novo sem nenhuma tag marcada: o app da o palpite pelo que foi escrito no pedido.
+        if (original == null && rascunho.tags.isEmpty()) {
+            rascunho = rascunho.copy(tags = Tags.sugerir(rascunho.ordered, catalogoDeTags))
+        }
         val escolhido = lugarEscolhido
         if (escolhido != null) {
             viewModel.salvarVisita(
@@ -179,6 +185,21 @@ fun VisitEditScreen(
             lugarAnterior = original?.placeId,
             local = localAqui,
         ) { onVoltar() }
+    }
+
+    if (criandoTag) {
+        DialogoDeTag(
+            titulo = "Nova tag",
+            inicial = "",
+            confirmar = "Criar",
+            onConfirmar = { nome ->
+                criandoTag = false
+                viewModel.criarTag(nome) { criada ->
+                    if (criada !in rascunho.tags) rascunho = rascunho.copy(tags = rascunho.tags + criada)
+                }
+            },
+            onFechar = { criandoTag = false },
+        )
     }
 
     Scaffold(
@@ -320,6 +341,18 @@ fun VisitEditScreen(
                 placeholder = { Text("Ex: espresso tonica + pao de queijo") },
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+
+            Text("Tags do pedido", style = MaterialTheme.typography.labelLarge)
+            SeletorDeTags(
+                catalogo = catalogoDeTags,
+                selecionadas = rascunho.tags,
+                onTrocar = { tag ->
+                    rascunho = rascunho.copy(
+                        tags = if (tag in rascunho.tags) rascunho.tags - tag else rascunho.tags + tag
+                    )
+                },
+                onNova = { criandoTag = true },
             )
 
             OutlinedTextField(

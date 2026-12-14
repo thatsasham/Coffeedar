@@ -54,7 +54,7 @@ fun MainScreen(
     onNovoDesejo: () -> Unit,
     onAbrirLugar: (Place) -> Unit,
     onAbrirLog: (Visit) -> Unit,
-    onImportarConversa: () -> Unit,
+    onConfiguracoes: () -> Unit,
 ) {
     val todos by viewModel.lugares.collectAsStateWithLifecycle()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -124,9 +124,8 @@ fun MainScreen(
                     onNovoDesejo = onNovoDesejo,
                 )
                 AbaPrincipal.PERFIL -> PerfilScreen(
-                    viewModel = viewModel,
                     todos = todos,
-                    onImportarConversa = onImportarConversa,
+                    onConfiguracoes = onConfiguracoes,
                 )
             }
         }
