@@ -154,10 +154,28 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun salvarVisita(visit: Visit, onDone: () -> Unit = {}) {
+    /**
+     * Salva o log. Se ele mudou de lugar, [lugarAnterior] e de onde ele saiu:
+     * um lugar sem nome que ficar vazio some sozinho.
+     */
+    fun salvarVisita(visit: Visit, lugarAnterior: String? = null, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             store.upsertVisit(visit)
+            arrumarLugarDeOndeSaiu(lugarAnterior, visit)
             onDone()
+        }
+    }
+
+    private suspend fun arrumarLugarDeOndeSaiu(lugarAnterior: String?, visit: Visit) {
+        if (lugarAnterior.isNullOrBlank() || lugarAnterior == visit.placeId) return
+        val antigo = store.places.value.firstOrNull { it.id == lugarAnterior } ?: return
+        val sobrou = store.visits.value.any { it.placeId == antigo.id }
+        when {
+            // So some sozinho se estiver sem nome, vazio e fora do Quero ir.
+            antigo.name.isBlank() && !sobrou && !antigo.wish -> store.deletePlace(antigo)
+            // A capa era uma foto do log que foi embora.
+            antigo.cover.isNotBlank() && antigo.cover in visit.photos ->
+                store.upsertPlace(antigo.copy(cover = ""))
         }
     }
 
@@ -175,11 +193,14 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
         nome: String,
         categoria: String,
         visit: Visit,
+        lugarAnterior: String? = null,
         onDone: (String) -> Unit = {},
     ) {
         viewModelScope.launch {
             val id = garantirLugar(nome, categoria)
-            store.upsertVisit(visit.copy(placeId = id))
+            val salva = visit.copy(placeId = id)
+            store.upsertVisit(salva)
+            arrumarLugarDeOndeSaiu(lugarAnterior, salva)
             onDone(id)
         }
     }

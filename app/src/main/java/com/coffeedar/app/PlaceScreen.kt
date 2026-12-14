@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -72,7 +73,8 @@ fun PlaceScreen(
     val todos by viewModel.lugares.collectAsStateWithLifecycle()
     val lugar = remember(todos, placeId) { todos.firstOrNull { it.place.id == placeId } }
     var confirmarExclusao by remember { mutableStateOf(false) }
-    var escolhendoCapa by remember { mutableStateOf(false) }
+    var fotosAbertas by remember { mutableStateOf<Visualizacao?>(null) }
+    var abertasPelaGaleria by remember { mutableStateOf(false) }
 
     if (lugar == null) {
         LaunchedEffect(Unit) { onVoltar() }
@@ -81,6 +83,10 @@ fun PlaceScreen(
     }
 
     val place = lugar.place
+    // Todas as fotos do lugar, da visita mais nova pra mais velha.
+    val galeria = remember(lugar) {
+        lugar.visits.sortedByDescending { it.visitedAt }.flatMap { fotosDoLog(it, lugar.place) }
+    }
 
     Scaffold(
         topBar = {
@@ -138,7 +144,14 @@ fun PlaceScreen(
                                 .fillMaxWidth()
                                 .height(180.dp)
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable {
+                                    abertasPelaGaleria = true
+                                    fotosAbertas = Visualizacao(
+                                        fotos = galeria,
+                                        inicio = galeria.indexOfFirst { it.arquivo == capa }.coerceAtLeast(0),
+                                    )
+                                },
                         )
                         Spacer(Modifier.height(10.dp))
                     }
@@ -222,16 +235,40 @@ fun PlaceScreen(
                         }
                     }
 
-                    if (lugar.todasAsFotos.isNotEmpty()) {
+                    if (galeria.size > 1) {
+                        Spacer(Modifier.height(20.dp))
+                        Text("Fotos", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Toque pra abrir. La dentro da pra escolher a capa.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Spacer(Modifier.height(8.dp))
-                        TextButton(onClick = { escolhendoCapa = true }) {
-                            Icon(
-                                Icons.Filled.Image,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Escolher a capa")
+                        galeria.indices.chunked(3).forEach { linha ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                linha.forEach { indice ->
+                                    AsyncImage(
+                                        model = viewModel.store.photoFile(galeria[indice].arquivo),
+                                        contentDescription = "Foto ${indice + 1}",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .clickable {
+                                                abertasPelaGaleria = true
+                                                fotosAbertas = Visualizacao(galeria, indice)
+                                            },
+                                    )
+                                }
+                                // Linha incompleta: mantem os quadrados do mesmo tamanho.
+                                repeat(3 - linha.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                            Spacer(Modifier.height(6.dp))
                         }
                     }
 
@@ -251,56 +288,26 @@ fun PlaceScreen(
                     store = viewModel.store,
                     onEditar = { onEditarVisita(visita) },
                     onExcluir = { viewModel.excluirVisita(visita) },
+                    onAbrirFoto = { indice ->
+                        abertasPelaGaleria = false
+                        fotosAbertas = Visualizacao(fotosDoLog(visita, place), indice)
+                    },
                 )
                 Spacer(Modifier.height(12.dp))
             }
         }
     }
 
-    if (escolhendoCapa) {
-        AlertDialog(
-            onDismissRequest = { escolhendoCapa = false },
-            title = { Text("Capa do lugar") },
-            text = {
-                Column {
-                    Text(
-                        "Toque na foto que representa esse lugar.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        lugar.todasAsFotos.distinct().forEach { foto ->
-                            AsyncImage(
-                                model = viewModel.store.photoFile(foto),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(if (place.cover == foto) 104.dp else 92.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .clickable {
-                                        viewModel.salvarLugar(place.copy(cover = foto))
-                                        escolhendoCapa = false
-                                    },
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.salvarLugar(place.copy(cover = ""))
-                    escolhendoCapa = false
-                }) { Text("Usar a mais recente") }
-            },
-            dismissButton = {
-                TextButton(onClick = { escolhendoCapa = false }) { Text("Cancelar") }
+    fotosAbertas?.let { aberta ->
+        VisualizadorDeFotos(
+            visualizacao = aberta,
+            store = viewModel.store,
+            onFechar = { fotosAbertas = null },
+            capaAtual = place.cover,
+            onUsarComoCapa = if (abertasPelaGaleria) {
+                { arquivo -> viewModel.salvarLugar(place.copy(cover = arquivo)) }
+            } else {
+                null
             },
         )
     }
@@ -339,6 +346,7 @@ private fun VisitaCard(
     store: CoffeedarStore,
     onEditar: () -> Unit,
     onExcluir: () -> Unit,
+    onAbrirFoto: (Int) -> Unit,
 ) {
     var confirmar by remember { mutableStateOf(false) }
 
@@ -412,7 +420,7 @@ private fun VisitaCard(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    visita.photos.forEach { nome ->
+                    visita.photos.forEachIndexed { indice, nome ->
                         AsyncImage(
                             model = store.photoFile(nome),
                             contentDescription = "Foto da visita",
@@ -421,7 +429,8 @@ private fun VisitaCard(
                                 .height(170.dp)
                                 .width(if (visita.photos.size == 1) 260.dp else 190.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { onAbrirFoto(indice) },
                         )
                     }
                 }

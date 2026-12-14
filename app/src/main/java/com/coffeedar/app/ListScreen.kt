@@ -79,6 +79,7 @@ fun ListScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var menuAberto by remember { mutableStateOf(false) }
+    var fotosAbertas by remember { mutableStateOf<Visualizacao?>(null) }
 
     val lista = remember(todos, ui) { viewModel.listaVisivel(todos, ui) }
     val diario = remember(todos, ui) { viewModel.diarioVisivel(todos, ui) }
@@ -257,6 +258,9 @@ fun ListScreen(
                                 store = viewModel.store,
                                 onClick = { onEditarLog(log.visit) },
                                 onAbrirLugar = { onAbrirLugar(log.place) },
+                                onAbrirFoto = { indice ->
+                                    fotosAbertas = Visualizacao(fotosDoLog(log.visit, log.place), indice)
+                                },
                             )
                         }
                     } else {
@@ -275,6 +279,13 @@ fun ListScreen(
                 }
             }
         }
+    }
+    fotosAbertas?.let { aberta ->
+        VisualizadorDeFotos(
+            visualizacao = aberta,
+            store = viewModel.store,
+            onFechar = { fotosAbertas = null },
+        )
     }
 }
 
@@ -308,6 +319,7 @@ private fun LogCard(
     store: CoffeedarStore,
     onClick: () -> Unit,
     onAbrirLugar: () -> Unit,
+    onAbrirFoto: (Int) -> Unit,
 ) {
     Surface(
         modifier = Modifier
@@ -317,12 +329,20 @@ private fun LogCard(
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 1.dp,
     ) {
+      Column {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
             Box(
                 modifier = Modifier
                     .size(84.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .then(
+                        if (log.visit.photos.isNotEmpty()) {
+                            Modifier.clickable { onAbrirFoto(0) }
+                        } else {
+                            Modifier
+                        }
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 val foto = log.visit.photos.firstOrNull()
@@ -384,17 +404,34 @@ private fun LogCard(
                         Spacer(Modifier.width(8.dp))
                     }
                     VerdictBadge(log.visit.verdictEnum)
-                    if (log.visit.photos.size > 1) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "${log.visit.photos.size} fotos",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }
+
+        // Mais de uma foto: todas numa fileira, cada uma abre em tela cheia.
+        if (log.visit.photos.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                log.visit.photos.forEachIndexed { indice, foto ->
+                    AsyncImage(
+                        model = store.photoFile(foto),
+                        contentDescription = "Foto ${indice + 1}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { onAbrirFoto(indice) },
+                    )
+                }
+            }
+        }
+      }
     }
 }
 

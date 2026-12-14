@@ -134,7 +134,10 @@ fun VisitEditScreen(
     fun salvar() {
         val escolhido = lugarEscolhido
         if (escolhido != null) {
-            viewModel.salvarVisita(rascunho.copy(placeId = escolhido.id)) { onVoltar() }
+            viewModel.salvarVisita(
+                visit = rascunho.copy(placeId = escolhido.id),
+                lugarAnterior = original?.placeId,
+            ) { onVoltar() }
             return
         }
         if (nomeNovo.isBlank()) {
@@ -143,7 +146,12 @@ fun VisitEditScreen(
             viewModel.mostrarMensagem("Escolhe o lugar primeiro")
             return
         }
-        viewModel.salvarVisitaNoLugarChamado(nomeNovo.trim(), categoria, rascunho) { onVoltar() }
+        viewModel.salvarVisitaNoLugarChamado(
+            nome = nomeNovo.trim(),
+            categoria = categoria,
+            visit = rascunho,
+            lugarAnterior = original?.placeId,
+        ) { onVoltar() }
     }
 
     Scaffold(
@@ -185,7 +193,8 @@ fun VisitEditScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (lugarFixo == null) {
+            // O seletor aparece sempre: da pra trocar o lugar de um log que ja existe.
+            run {
                 Text("Lugar", style = MaterialTheme.typography.labelLarge)
                 Surface(
                     modifier = Modifier
@@ -205,7 +214,7 @@ fun VisitEditScreen(
                         Icon(Icons.Filled.Search, contentDescription = null)
                         Spacer(Modifier.height(0.dp))
                         Text(
-                            text = lugarEscolhido?.name
+                            text = lugarEscolhido?.name?.ifBlank { "Sem nome · toque pra escolher" }
                                 ?: nomeNovo.ifBlank { "Escolher ou criar um lugar" },
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.padding(start = 12.dp),
