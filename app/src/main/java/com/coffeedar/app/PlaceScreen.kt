@@ -321,7 +321,9 @@ fun PlaceScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmarExclusao = false
-                    viewModel.excluirLugar(place) { onVoltar() }
+                    // Sem onVoltar aqui: quando o lugar some, o bloco "lugar == null"
+                    // la em cima ja volta. Voltar duas vezes esvaziava a navegacao (tela preta).
+                    viewModel.excluirLugar(place)
                 }) { Text("Excluir") }
             },
             dismissButton = {

@@ -102,7 +102,7 @@ fun CoffeedarApp(
         composable(Rotas.IMPORTAR) {
             ImportScreen(
                 viewModel = viewModel,
-                onVoltar = { navController.popBackStack() },
+                onVoltar = { voltar(navController) },
             )
         }
 
@@ -114,7 +114,7 @@ fun CoffeedarApp(
             PlaceScreen(
                 viewModel = viewModel,
                 placeId = id,
-                onVoltar = { navController.popBackStack() },
+                onVoltar = { voltar(navController) },
                 onEditarLugar = { navController.navigate(Rotas.editarLugar(id = id)) },
                 onNovaVisita = { navController.navigate(Rotas.editarVisita(placeId = id)) },
                 onEditarVisita = { visita ->
@@ -141,7 +141,7 @@ fun CoffeedarApp(
                 viewModel = viewModel,
                 placeId = entry.arguments?.getString("id").orEmpty().ifBlank { null },
                 comoDesejo = entry.arguments?.getBoolean("wish") ?: false,
-                onVoltar = { navController.popBackStack() },
+                onVoltar = { voltar(navController) },
             )
         }
 
@@ -164,8 +164,13 @@ fun CoffeedarApp(
                 viewModel = viewModel,
                 placeId = entry.arguments?.getString("placeId").orEmpty().ifBlank { null },
                 visitId = entry.arguments?.getString("visitId").orEmpty().ifBlank { null },
-                onVoltar = { navController.popBackStack() },
+                onVoltar = { voltar(navController) },
             )
         }
     }
+}
+
+/** Volta uma tela, mas nunca tira a lista de baixo (isso deixava a tela preta). */
+private fun voltar(navController: androidx.navigation.NavController) {
+    if (navController.previousBackStackEntry != null) navController.popBackStack()
 }
