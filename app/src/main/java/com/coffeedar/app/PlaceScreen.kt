@@ -68,6 +68,7 @@ fun PlaceScreen(
     onEditarLugar: () -> Unit,
     onNovaVisita: () -> Unit,
     onEditarVisita: (Visit) -> Unit,
+    onAbrirLog: (Visit) -> Unit,
 ) {
     val context = LocalContext.current
     val todos by viewModel.lugares.collectAsStateWithLifecycle()
@@ -286,6 +287,7 @@ fun PlaceScreen(
                 VisitaCard(
                     visita = visita,
                     store = viewModel.store,
+                    onAbrir = { onAbrirLog(visita) },
                     onEditar = { onEditarVisita(visita) },
                     onExcluir = { viewModel.excluirVisita(visita) },
                     onAbrirFoto = { indice ->
@@ -344,6 +346,7 @@ fun PlaceScreen(
 private fun VisitaCard(
     visita: Visit,
     store: CoffeedarStore,
+    onAbrir: () -> Unit,
     onEditar: () -> Unit,
     onExcluir: () -> Unit,
     onAbrirFoto: (Int) -> Unit,
@@ -353,7 +356,8 @@ private fun VisitaCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp)),
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onAbrir),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 1.dp,
     ) {

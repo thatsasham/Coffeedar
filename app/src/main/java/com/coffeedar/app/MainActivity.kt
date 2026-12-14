@@ -52,10 +52,13 @@ object Rotas {
     const val LISTA = "lista"
     const val LUGAR = "lugar/{id}"
     const val IMPORTAR = "importar"
+    const val LOG = "log/{id}"
     const val EDITAR_LUGAR = "lugarEdit?id={id}&wish={wish}"
     const val EDITAR_VISITA = "visita?placeId={placeId}&visitId={visitId}"
 
     fun lugar(id: String) = "lugar/$id"
+
+    fun log(id: String) = "log/$id"
 
     fun editarLugar(id: String? = null, wish: Boolean = false) =
         "lugarEdit?id=${id.orEmpty()}&wish=$wish"
@@ -92,9 +95,7 @@ fun CoffeedarApp(
                 onNovaVisita = { navController.navigate(Rotas.editarVisita()) },
                 onNovoDesejo = { navController.navigate(Rotas.editarLugar(id = null, wish = true)) },
                 onAbrirLugar = { lugar -> navController.navigate(Rotas.lugar(lugar.id)) },
-                onEditarLog = { visita ->
-                    navController.navigate(Rotas.editarVisita(visitId = visita.id))
-                },
+                onAbrirLog = { visita -> navController.navigate(Rotas.log(visita.id)) },
                 onImportarConversa = { navController.navigate(Rotas.IMPORTAR) },
             )
         }
@@ -117,9 +118,24 @@ fun CoffeedarApp(
                 onVoltar = { voltar(navController) },
                 onEditarLugar = { navController.navigate(Rotas.editarLugar(id = id)) },
                 onNovaVisita = { navController.navigate(Rotas.editarVisita(placeId = id)) },
+                onAbrirLog = { visita -> navController.navigate(Rotas.log(visita.id)) },
                 onEditarVisita = { visita ->
                     navController.navigate(Rotas.editarVisita(placeId = id, visitId = visita.id))
                 },
+            )
+        }
+
+        composable(
+            route = Rotas.LOG,
+            arguments = listOf(navArgument("id") { type = NavType.StringType }),
+        ) { entry ->
+            val id = entry.arguments?.getString("id")
+            LogScreen(
+                viewModel = viewModel,
+                visitId = id,
+                onVoltar = { voltar(navController) },
+                onEditar = { navController.navigate(Rotas.editarVisita(visitId = id)) },
+                onAbrirLugar = { lugar -> navController.navigate(Rotas.lugar(lugar.id)) },
             )
         }
 

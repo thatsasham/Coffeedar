@@ -71,7 +71,7 @@ fun ListScreen(
     onNovaVisita: () -> Unit,
     onNovoDesejo: () -> Unit,
     onAbrirLugar: (Place) -> Unit,
-    onEditarLog: (Visit) -> Unit,
+    onAbrirLog: (Visit) -> Unit,
     onImportarConversa: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -79,7 +79,6 @@ fun ListScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var menuAberto by remember { mutableStateOf(false) }
-    var fotosAbertas by remember { mutableStateOf<Visualizacao?>(null) }
 
     val lista = remember(todos, ui) { viewModel.listaVisivel(todos, ui) }
     val diario = remember(todos, ui) { viewModel.diarioVisivel(todos, ui) }
@@ -256,11 +255,7 @@ fun ListScreen(
                             LogCard(
                                 log = log,
                                 store = viewModel.store,
-                                onClick = { onEditarLog(log.visit) },
-                                onAbrirLugar = { onAbrirLugar(log.place) },
-                                onAbrirFoto = { indice ->
-                                    fotosAbertas = Visualizacao(fotosDoLog(log.visit, log.place), indice)
-                                },
+                                onClick = { onAbrirLog(log.visit) },
                             )
                         }
                     } else {
@@ -279,13 +274,6 @@ fun ListScreen(
                 }
             }
         }
-    }
-    fotosAbertas?.let { aberta ->
-        VisualizadorDeFotos(
-            visualizacao = aberta,
-            store = viewModel.store,
-            onFechar = { fotosAbertas = null },
-        )
     }
 }
 
@@ -318,8 +306,6 @@ private fun LogCard(
     log: Log,
     store: CoffeedarStore,
     onClick: () -> Unit,
-    onAbrirLugar: () -> Unit,
-    onAbrirFoto: (Int) -> Unit,
 ) {
     Surface(
         modifier = Modifier
@@ -335,14 +321,7 @@ private fun LogCard(
                 modifier = Modifier
                     .size(84.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .then(
-                        if (log.visit.photos.isNotEmpty()) {
-                            Modifier.clickable { onAbrirFoto(0) }
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
                 val foto = log.visit.photos.firstOrNull()
@@ -370,7 +349,6 @@ private fun LogCard(
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClick = onAbrirLugar),
                 )
                 Text(
                     text = log.visit.visitedAt.asShortDate(),
@@ -408,7 +386,7 @@ private fun LogCard(
             }
         }
 
-        // Mais de uma foto: todas numa fileira, cada uma abre em tela cheia.
+        // Mais de uma foto: todas numa fileira. Tocar em qualquer parte abre o log.
         if (log.visit.photos.size > 1) {
             Row(
                 modifier = Modifier
@@ -425,8 +403,7 @@ private fun LogCard(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { onAbrirFoto(indice) },
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                     )
                 }
             }

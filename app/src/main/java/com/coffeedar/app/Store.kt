@@ -184,6 +184,14 @@ class CoffeedarStore(private val context: Context) {
         gravar(mapaLugares.values.toList(), mapaVisitas.values.toList())
     }
 
+    /** Troca [nova] no lugar e tira [removerId] da lista, sem apagar foto nenhuma. */
+    suspend fun juntarVisitas(nova: Visit, removerId: String) {
+        gravar(
+            _places.value,
+            _visits.value.filterNot { it.id == removerId }.map { if (it.id == nova.id) nova else it },
+        )
+    }
+
     suspend fun deleteVisit(visit: Visit) {
         withContext(Dispatchers.IO) {
             visit.photos.forEach { runCatching { File(photosDir, it).delete() } }

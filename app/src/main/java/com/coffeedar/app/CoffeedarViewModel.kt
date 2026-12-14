@@ -205,6 +205,30 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Dois logs que sao a mesma ida viram um so: [fica] recebe as fotos, o pedido
+     * e as anotacoes de [some], na ordem em que aconteceram.
+     */
+    fun juntarLogs(fica: Visit, some: Visit) {
+        viewModelScope.launch {
+            val (primeiro, segundo) = if (fica.visitedAt <= some.visitedAt) fica to some else some to fica
+            fun juntar(a: String, b: String, separador: String): String =
+                listOf(a.trim(), b.trim()).filter { it.isNotBlank() }.distinct().joinToString(separador)
+
+            val junto = fica.copy(
+                ordered = juntar(primeiro.ordered, segundo.ordered, ", "),
+                notes = juntar(primeiro.notes, segundo.notes, "\n"),
+                photos = (primeiro.photos + segundo.photos).distinct(),
+                rating = maxOf(fica.rating, some.rating),
+                price = fica.price.ifBlank { some.price },
+                visitedAt = primeiro.visitedAt,
+                createdAt = minOf(fica.createdAt, some.createdAt),
+            )
+            store.juntarVisitas(nova = junto, removerId = some.id)
+            mostrarMensagem("Logs juntados")
+        }
+    }
+
     fun excluirLugar(place: Place, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             store.deletePlace(place)
