@@ -303,7 +303,7 @@ private fun QueroIrVazio(primeiraVez: Boolean, onNovoDesejo: () -> Unit) {
         Icon(Icons.Filled.Bookmark, contentDescription = null, tint = Cores.Verde, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(12.dp))
         Text(
-            text = if (primeiraVez) "Por onde a gente começa?" else "Zerou o jogo.",
+            text = if (primeiraVez) "Por onde a gente começa?" else "Xícara vazia!",
             style = MaterialTheme.typography.headlineSmall,
             color = Cores.Texto,
         )
@@ -312,7 +312,7 @@ private fun QueroIrVazio(primeiraVez: Boolean, onNovoDesejo: () -> Unit) {
             text = if (primeiraVez) {
                 "Anote um lugar que você quer conhecer, ou registre o café de hoje no Registrar."
             } else {
-                "Seu Quero ir está vazio. Bora achar a próxima fase?"
+                "Adicione mais no seu radar"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = Cores.TextoSuave,
@@ -332,10 +332,10 @@ private fun Azulejo(
     veredito: Verdict?,
     onClick: () -> Unit,
 ) {
+    // Sem recorte aqui: recortar o bloco inteiro comia o comeco do texto.
     Column(
         modifier = Modifier
             .width(108.dp)
-            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
     ) {
         Box(

@@ -1,5 +1,10 @@
 package com.coffeedar.app
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.CircularProgressIndicator
+import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -101,6 +106,26 @@ fun VisitEditScreen(
     var escolhendoLugar by remember { mutableStateOf(false) }
     var mostrarCalendario by remember { mutableStateOf(false) }
     var fotoPendente by remember { mutableStateOf<String?>(null) }
+    val escopo = rememberCoroutineScope()
+    var localAqui by remember { mutableStateOf<LocalAtual?>(null) }
+    var buscandoLocal by remember { mutableStateOf(false) }
+
+    fun buscarLocalizacao() {
+        buscandoLocal = true
+        escopo.launch {
+            val local = LocationUtils.currentPlace(context)
+            buscandoLocal = false
+            if (local != null) localAqui = local
+            else viewModel.mostrarMensagem("Não consegui pegar a localização agora")
+        }
+    }
+
+    val permissaoLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { concedidas ->
+        if (concedidas.values.any { it }) buscarLocalizacao()
+        else viewModel.mostrarMensagem("Sem permissão de localização")
+    }
 
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
@@ -137,6 +162,7 @@ fun VisitEditScreen(
             viewModel.salvarVisita(
                 visit = rascunho.copy(placeId = escolhido.id),
                 lugarAnterior = original?.placeId,
+                local = localAqui,
             ) { onVoltar() }
             return
         }
@@ -151,6 +177,7 @@ fun VisitEditScreen(
             categoria = categoria,
             visit = rascunho,
             lugarAnterior = original?.placeId,
+            local = localAqui,
         ) { onVoltar() }
     }
 
@@ -236,6 +263,50 @@ fun VisitEditScreen(
                                 selected = categoria == opcao,
                                 onClick = { categoria = opcao },
                                 label = { Text(opcao) },
+                            )
+                        }
+                    }
+                }
+
+                // "Estou aqui agora": lugar novo, ou lugar que ainda nao tem localizacao.
+                val lugarSemLocal = lugarEscolhido?.let { !it.hasLocation } ?: nomeNovo.isNotBlank()
+                if (lugarSemLocal) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AssistChip(
+                            onClick = {
+                                if (LocationUtils.hasPermission(context)) {
+                                    buscarLocalizacao()
+                                } else {
+                                    permissaoLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        )
+                                    )
+                                }
+                            },
+                            enabled = !buscandoLocal,
+                            leadingIcon = {
+                                if (buscandoLocal) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(
+                                        Icons.Filled.MyLocation,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            },
+                            label = { Text(if (buscandoLocal) "Buscando..." else "Estou aqui agora") },
+                        )
+                        val achado = localAqui
+                        if (achado != null) {
+                            Text(
+                                text = achado.address.ifBlank { "Localização salva" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                modifier = Modifier.padding(start = 10.dp),
                             )
                         }
                     }

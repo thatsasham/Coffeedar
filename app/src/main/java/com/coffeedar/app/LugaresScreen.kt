@@ -115,8 +115,8 @@ fun LugaresScreen(
                     Vazio("Nada encontrado", "Nenhum lugar do Quero ir bate com essa busca.")
                 } else {
                     Vazio(
-                        titulo = "Zerou o jogo.",
-                        detalhe = "Seu Quero ir está vazio. Bora achar a próxima fase?",
+                        titulo = "Xícara vazia!",
+                        detalhe = "Adicione mais no seu radar",
                         acao = { BotaoBege("Adicionar lugar", onClick = onNovoDesejo, icone = Icons.Filled.Add) },
                     )
                 }

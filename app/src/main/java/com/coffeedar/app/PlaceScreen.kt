@@ -397,8 +397,9 @@ private fun VisitaCard(visita: Visit, store: CoffeedarStore, onAbrir: () -> Unit
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Cores.Cartao)
+            .faixaDoVeredito(visita.verdictEnum)
             .clickable(onClick = onAbrir)
-            .padding(10.dp),
+            .padding(start = 16.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
@@ -417,7 +418,6 @@ private fun VisitaCard(visita: Visit, store: CoffeedarStore, onAbrir: () -> Unit
                     color = Cores.Texto,
                     modifier = Modifier.weight(1f),
                 )
-                PontoDoVeredito(visita.verdictEnum, tamanho = 9)
             }
             if (visita.rating > 0 || visita.price.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))

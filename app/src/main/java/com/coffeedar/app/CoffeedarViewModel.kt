@@ -196,12 +196,32 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
      * Salva o log. Se ele mudou de lugar, [lugarAnterior] e de onde ele saiu:
      * um lugar sem nome que ficar vazio some sozinho.
      */
-    fun salvarVisita(visit: Visit, lugarAnterior: String? = null, onDone: () -> Unit = {}) {
+    fun salvarVisita(
+        visit: Visit,
+        lugarAnterior: String? = null,
+        local: LocalAtual? = null,
+        onDone: () -> Unit = {},
+    ) {
         viewModelScope.launch {
             store.upsertVisit(visit)
+            marcarLocal(visit.placeId, local)
             arrumarLugarDeOndeSaiu(lugarAnterior, visit)
             onDone()
         }
+    }
+
+    /** O "Estou aqui agora" do log: so preenche lugar que ainda nao tem localizacao. */
+    private suspend fun marcarLocal(placeId: String, local: LocalAtual?) {
+        if (local == null) return
+        val lugar = store.places.value.firstOrNull { it.id == placeId } ?: return
+        if (lugar.hasLocation) return
+        store.upsertPlace(
+            lugar.copy(
+                lat = local.lat,
+                lng = local.lng,
+                address = lugar.address.ifBlank { local.address },
+            )
+        )
     }
 
     private suspend fun arrumarLugarDeOndeSaiu(lugarAnterior: String?, visit: Visit) {
@@ -232,12 +252,14 @@ class CoffeedarViewModel(app: Application) : AndroidViewModel(app) {
         categoria: String,
         visit: Visit,
         lugarAnterior: String? = null,
+        local: LocalAtual? = null,
         onDone: (String) -> Unit = {},
     ) {
         viewModelScope.launch {
             val id = garantirLugar(nome, categoria)
             val salva = visit.copy(placeId = id)
             store.upsertVisit(salva)
+            marcarLocal(id, local)
             arrumarLugarDeOndeSaiu(lugarAnterior, salva)
             onDone(id)
         }

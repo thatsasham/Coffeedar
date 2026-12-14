@@ -26,12 +26,17 @@ object Cores {
     val Bege = Color(0xFFC4A387)
     val SobreBege = Color(0xFF16120E)
     val Terracota = Color(0xFFC98B78)
+
+    // Veredito: cores bem separadas, pra bater o olho e entender.
+    val Voltaria = Color(0xFF7CC98A)
+    val Talvez = Color(0xFFE8B84A)
+    val NaoVoltaria = Color(0xFFE5604D)
 }
 
 fun corDoVeredito(verdict: Verdict): Color = when (verdict) {
-    Verdict.VOLTARIA -> Cores.Verde
-    Verdict.TALVEZ -> Cores.Bege
-    Verdict.NAO_VOLTARIA -> Cores.Terracota
+    Verdict.VOLTARIA -> Cores.Voltaria
+    Verdict.TALVEZ -> Cores.Talvez
+    Verdict.NAO_VOLTARIA -> Cores.NaoVoltaria
 }
 
 val SpaceGrotesk = FontFamily(

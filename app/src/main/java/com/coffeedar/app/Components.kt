@@ -1,5 +1,7 @@
 package com.coffeedar.app
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +75,11 @@ fun StarRating(
             )
         }
     }
+}
+
+/** Faixa na borda esquerda do card, na cor do veredito. Vai depois do clip e do fundo. */
+fun Modifier.faixaDoVeredito(verdict: Verdict): Modifier = drawBehind {
+    drawRect(color = corDoVeredito(verdict), size = Size(5.dp.toPx(), size.height))
 }
 
 /** A bolinha do veredito, sozinha. */

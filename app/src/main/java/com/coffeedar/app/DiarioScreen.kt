@@ -110,9 +110,9 @@ fun DiarioScreen(
                     onClick = { viewModel.onFilterChange(filtro) },
                     ponto = when (filtro) {
                         VerdictFilter.TODOS -> null
-                        VerdictFilter.VOLTARIA -> Cores.Verde
-                        VerdictFilter.TALVEZ -> Cores.Bege
-                        VerdictFilter.NAO_VOLTARIA -> Cores.Terracota
+                        VerdictFilter.VOLTARIA -> Cores.Voltaria
+                        VerdictFilter.TALVEZ -> Cores.Talvez
+                        VerdictFilter.NAO_VOLTARIA -> Cores.NaoVoltaria
                     },
                 )
             }
@@ -225,11 +225,7 @@ private fun CabecalhoDoMes(mes: String, quantos: Int) {
 /** Um log na grade: a foto (ou montagem), o dia no canto e a bolinha do veredito. */
 @Composable
 private fun QuadroDoLog(log: Log, store: CoffeedarStore, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-    ) {
+    Column(modifier = Modifier.clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -281,8 +277,9 @@ private fun LinhaDoLog(log: Log, store: CoffeedarStore, revisita: Boolean, onCli
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Cores.Cartao)
+            .faixaDoVeredito(log.visit.verdictEnum)
             .clickable(onClick = onClick)
-            .padding(10.dp),
+            .padding(start = 16.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -348,7 +345,5 @@ private fun LinhaDoLog(log: Log, store: CoffeedarStore, revisita: Boolean, onCli
                 StarRating(rating = log.visit.rating, starSize = 12)
             }
         }
-        Spacer(Modifier.width(10.dp))
-        PontoDoVeredito(log.visit.verdictEnum, tamanho = 9)
     }
 }
